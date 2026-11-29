@@ -2784,6 +2784,9 @@ app.get('/traders/validate/:uuid', async (req, res) => {
         <head>
           <meta charset="utf-8">
           <title>صحة الصدور - غير موجود</title>
+          <link rel="icon" href="/favicon.ico?v=2" sizes="any">
+          <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2">
+          <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
           <link rel="stylesheet" href="/build/assets/app-514d3f3f.css" />
         </head>
         <body class="bg-gray-100 flex items-center justify-center min-h-screen p-4 font-sans">
@@ -2822,6 +2825,9 @@ app.get('/traders/validate/:uuid', async (req, res) => {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Karbala Chamber of Commerce</title>
+    <link rel="icon" href="/favicon.ico?v=2" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
     <link rel="stylesheet" href="/build/assets/app-514d3f3f.css" />
     <style>
       @font-face {
