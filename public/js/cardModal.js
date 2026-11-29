@@ -742,6 +742,13 @@ async function renderCardBack(canvas, trader, qrDataUrl) {
     drawCardBackSync(canvas, trader, bg, qrImg, CARD_PREVIEW_W, CARD_PREVIEW_H);
 }
 
+function canEditModalTypography() {
+    const m = document.getElementById('printModal');
+    if (!m) return false;
+    if (m.dataset && m.dataset.canEditTypography !== undefined) return m.dataset.canEditTypography === '1';
+    return Boolean(document.getElementById('modalFieldPills'));
+}
+
 function getModalFieldsForTrader(trader, side) {
     if (isCompanyBm(trader)) {
         return side === 'front' ? COMPANY_BM_FRONT_FIELDS : COMPANY_BM_BACK_FIELDS;
@@ -761,10 +768,12 @@ function getActiveFieldDef() {
 }
 
 function populateModalFieldPills() {
+    if (!canEditModalTypography()) return;
     const container = document.getElementById('modalFieldPills');
     if (!container) return;
     container.innerHTML = '';
     const fields = getModalFieldsForTrader(currentTrader, currentModalSide);
+    if (!fields || !fields.length) return;
 
     if (!fields.find(f => f.key === activeModalFieldKey)) {
         activeModalFieldKey = fields[0].key;
@@ -783,26 +792,36 @@ function populateModalFieldPills() {
 }
 
 function selectModalField(key) {
+    if (!canEditModalTypography()) return;
     activeModalFieldKey = key;
     populateModalFieldPills();
 }
 
 function syncActiveFieldInputs() {
-    if (!activeCardTypography) return;
+    if (!canEditModalTypography() || !activeCardTypography) return;
     const fDef = getActiveFieldDef();
+    if (!fDef) return;
     const side = currentModalSide;
     const s = activeCardTypography[side];
+    if (!s) return;
 
     const sizeVal = s[fDef.sizeKey] || 24;
     const xVal = s[fDef.xKey] || 0;
     const yVal = s[fDef.yKey] || 0;
 
-    document.getElementById('mActiveSizeBadge').innerText = sizeVal + 'px';
-    document.getElementById('mActiveSizeSlider').value = sizeVal;
-    document.getElementById('mActiveXVal').innerText = xVal;
-    document.getElementById('mActiveYVal').innerText = yVal;
-    document.getElementById('mDirectInputX').value = xVal;
-    document.getElementById('mDirectInputY').value = yVal;
+    const sizeBadge = document.getElementById('mActiveSizeBadge');
+    const sizeSlider = document.getElementById('mActiveSizeSlider');
+    const xValEl = document.getElementById('mActiveXVal');
+    const yValEl = document.getElementById('mActiveYVal');
+    const inputX = document.getElementById('mDirectInputX');
+    const inputY = document.getElementById('mDirectInputY');
+
+    if (sizeBadge) sizeBadge.innerText = sizeVal + 'px';
+    if (sizeSlider) sizeSlider.value = sizeVal;
+    if (xValEl) xValEl.innerText = xVal;
+    if (yValEl) yValEl.innerText = yVal;
+    if (inputX) inputX.value = xVal;
+    if (inputY) inputY.value = yVal;
 }
 
 function drawCachedModalSide(side, fallbackToAsync = false) {
@@ -853,35 +872,44 @@ function redrawModalCanvas() {
 }
 
 function onModalSliderChange(val) {
-    if (!activeCardTypography) return;
+    if (!canEditModalTypography() || !activeCardTypography) return;
     const fDef = getActiveFieldDef();
+    if (!fDef) return;
     const side = currentModalSide;
-    const num = parseInt(val) || 24;
+    if (!activeCardTypography[side]) return;
+    const num = parseInt(val, 10) || 24;
 
     activeCardTypography[side][fDef.sizeKey] = num;
-    document.getElementById('mActiveSizeBadge').innerText = num + 'px';
+    const sizeBadge = document.getElementById('mActiveSizeBadge');
+    if (sizeBadge) sizeBadge.innerText = num + 'px';
 
     redrawModalCanvas();
 }
 
 function modalNudgeSize(delta) {
-    if (!activeCardTypography) return;
+    if (!canEditModalTypography() || !activeCardTypography) return;
     const fDef = getActiveFieldDef();
+    if (!fDef) return;
     const side = currentModalSide;
+    if (!activeCardTypography[side]) return;
     const cur = activeCardTypography[side][fDef.sizeKey] || 24;
     const nextVal = Math.max(12, Math.min(60, cur + delta));
 
     activeCardTypography[side][fDef.sizeKey] = nextVal;
-    document.getElementById('mActiveSizeBadge').innerText = nextVal + 'px';
-    document.getElementById('mActiveSizeSlider').value = nextVal;
+    const sizeBadge = document.getElementById('mActiveSizeBadge');
+    const sizeSlider = document.getElementById('mActiveSizeSlider');
+    if (sizeBadge) sizeBadge.innerText = nextVal + 'px';
+    if (sizeSlider) sizeSlider.value = nextVal;
 
     redrawModalCanvas();
 }
 
 function modalNudgePos(axis, delta) {
-    if (!activeCardTypography) return;
+    if (!canEditModalTypography() || !activeCardTypography) return;
     const fDef = getActiveFieldDef();
+    if (!fDef) return;
     const side = currentModalSide;
+    if (!activeCardTypography[side]) return;
     const key = axis === 'x' ? fDef.xKey : fDef.yKey;
     const cur = activeCardTypography[side][key] || 0;
     const nextVal = cur + delta;
@@ -889,59 +917,96 @@ function modalNudgePos(axis, delta) {
     activeCardTypography[side][key] = nextVal;
 
     if (axis === 'x') {
-        document.getElementById('mActiveXVal').innerText = nextVal;
-        document.getElementById('mDirectInputX').value = nextVal;
+        const xValEl = document.getElementById('mActiveXVal');
+        const inputX = document.getElementById('mDirectInputX');
+        if (xValEl) xValEl.innerText = nextVal;
+        if (inputX) inputX.value = nextVal;
     } else {
-        document.getElementById('mActiveYVal').innerText = nextVal;
-        document.getElementById('mDirectInputY').value = nextVal;
+        const yValEl = document.getElementById('mActiveYVal');
+        const inputY = document.getElementById('mDirectInputY');
+        if (yValEl) yValEl.innerText = nextVal;
+        if (inputY) inputY.value = nextVal;
     }
 
     redrawModalCanvas();
 }
 
 function onModalDirectInputChange(axis, val) {
-    if (!activeCardTypography) return;
+    if (!canEditModalTypography() || !activeCardTypography) return;
     const fDef = getActiveFieldDef();
+    if (!fDef) return;
     const side = currentModalSide;
+    if (!activeCardTypography[side]) return;
     const key = axis === 'x' ? fDef.xKey : fDef.yKey;
-    const num = parseInt(val) || 0;
+    const num = parseInt(val, 10) || 0;
 
     activeCardTypography[side][key] = num;
     if (axis === 'x') {
-        document.getElementById('mActiveXVal').innerText = num;
+        const xValEl = document.getElementById('mActiveXVal');
+        if (xValEl) xValEl.innerText = num;
     } else {
-        document.getElementById('mActiveYVal').innerText = num;
+        const yValEl = document.getElementById('mActiveYVal');
+        if (yValEl) yValEl.innerText = num;
     }
 
     redrawModalCanvas();
 }
 
 async function saveTraderCustomTypography() {
-    if (!currentTrader) return;
+    if (!currentTrader || !canEditModalTypography()) return;
     try {
         const res = await fetch(`/api/traders/${encodeURIComponent(currentTrader.uuid || currentTrader.id)}/typography`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            },
             body: JSON.stringify({ typography: activeCardTypography })
         });
-        const j = await res.json();
-        if (j.success) {
-            currentTrader.custom_typography = JSON.stringify(activeCardTypography);
-            const label = currentTrader.member_type === 'company' ? 'هذه الشركة' : (currentTrader.member_type === 'broker' ? 'هذا الدلال' : 'هذا التاجر');
-            alert(`تم حفظ إعدادات الخط والمواقع المخصصة لـ (${label}) بنجاح!`);
-        } else {
-            alert('Error: ' + j.error);
+        let j = null;
+        try {
+            j = await res.json();
+        } catch (_) {
+            j = null;
         }
+        if (res.status === 403) {
+            alert((j && j.error) || 'غير مصرح');
+            return;
+        }
+        if (!res.ok || !j || !j.success) {
+            alert((j && j.error) || ('Error: ' + res.status));
+            return;
+        }
+        currentTrader.custom_typography = JSON.stringify(activeCardTypography);
+        const label = currentTrader.member_type === 'company' ? 'هذه الشركة' : (currentTrader.member_type === 'broker' ? 'هذا الدلال' : 'هذا التاجر');
+        alert(`تم حفظ إعدادات الخط والمواقع المخصصة لـ (${label}) بنجاح!`);
     } catch (e) {
         alert('Network error: ' + e.message);
     }
 }
 
 async function resetTraderCustomTypography() {
-    if (!currentTrader) return;
+    if (!currentTrader || !canEditModalTypography()) return;
     if (!confirm('هل تريد استعادة إعدادات الخط العامة لهذا السجل؟')) return;
     try {
-        await fetch(`/api/traders/${encodeURIComponent(currentTrader.uuid || currentTrader.id)}/typography/reset`, { method: 'POST' });
+        const res = await fetch(`/api/traders/${encodeURIComponent(currentTrader.uuid || currentTrader.id)}/typography/reset`, {
+            method: 'POST',
+            headers: { 'Accept': 'application/json' }
+        });
+        let j = null;
+        try {
+            j = await res.json();
+        } catch (_) {
+            j = null;
+        }
+        if (res.status === 403) {
+            alert((j && j.error) || 'غير مصرح');
+            return;
+        }
+        if (!res.ok || (j && j.success === false)) {
+            alert((j && j.error) || ('Error: ' + res.status));
+            return;
+        }
         const fallback = getFallbackTypography(currentTrader);
         currentTrader.custom_typography = null;
         activeCardTypography = JSON.parse(JSON.stringify(globalTypography || fallback));
@@ -988,6 +1053,7 @@ async function openPrintModal(traderId, uuid, options = {}) {
         delete titleEl.dataset.origTitle;
         titleEl.innerText = 'جاري تجهيز الهوية...';
     }
+    if (!modalEl) return;
     modalEl.style.display = 'block';
     modalEl.classList.remove('hidden');
 
@@ -1062,7 +1128,8 @@ async function openPrintModal(traderId, uuid, options = {}) {
             delete titleEl.dataset.origTitle;
             titleEl.innerText = titlePrefix + displayName + ' (' + currentTrader.card_no + ')';
         }
-        document.getElementById('verifyLink').href = '/traders/validate/' + encodeURIComponent(currentTrader.uuid);
+        const verifyLink = document.getElementById('verifyLink');
+        if (verifyLink) verifyLink.href = '/traders/validate/' + encodeURIComponent(currentTrader.uuid);
         const btnSave = document.getElementById('btnTraderSaveTypo');
         if (btnSave) btnSave.innerText = isComp ? '💾 حفظ خاص للشركة' : (isBroker ? '💾 حفظ خاص للدلال' : '💾 حفظ خاص للتاجر');
 
@@ -1117,15 +1184,15 @@ function switchCardSide(side) {
     const btnB = document.getElementById('btnBack');
 
     if (side === 'front') {
-        fCanvas.style.display = 'block';
-        bCanvas.style.display = 'none';
-        btnF.className = 'card-side-btn active-side';
-        btnB.className = 'card-side-btn';
+        if (fCanvas) fCanvas.style.display = 'block';
+        if (bCanvas) bCanvas.style.display = 'none';
+        if (btnF) btnF.className = 'card-side-btn active-side';
+        if (btnB) btnB.className = 'card-side-btn';
     } else {
-        fCanvas.style.display = 'none';
-        bCanvas.style.display = 'block';
-        btnB.className = 'card-side-btn active-side';
-        btnF.className = 'card-side-btn';
+        if (fCanvas) fCanvas.style.display = 'none';
+        if (bCanvas) bCanvas.style.display = 'block';
+        if (btnB) btnB.className = 'card-side-btn active-side';
+        if (btnF) btnF.className = 'card-side-btn';
     }
     populateModalFieldPills();
 }
@@ -1509,6 +1576,7 @@ window.addEventListener('keydown', (e) => {
         closePrintModal();
         return;
     }
+    if (!canEditModalTypography()) return;
     if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
 
     if (e.key === 'ArrowUp') {

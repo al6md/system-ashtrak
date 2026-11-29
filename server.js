@@ -23,6 +23,8 @@ import {
 import {
   verifyPassword,
   hashPassword,
+  encryptRevealPassword,
+  decryptRevealPassword,
   normalizeUsername,
   normalizeEmail,
   isValidUsername,
@@ -1904,112 +1906,121 @@ let profileSamplesCache = null; // { sampleTrader, sampleCompany, sampleBroker, 
 
 app.get('/profile', async (req, res) => {
   try {
-    const now = Date.now();
-    let settings, companySettings, companyBmSettings, brokerSettings, sampleTrader, sampleCompany, sampleBroker;
+    const canEditGlobalTypography = Boolean(res.locals.permissions?.canEditGlobalTypography);
+    let settings = null;
+    let companySettings = null;
+    let companyBmSettings = null;
+    let brokerSettings = null;
+    let sampleTrader = null;
+    let sampleCompany = null;
+    let sampleBroker = null;
 
-    const hasCachedSettings =
-      settingsCache.get('card_typography')?.expiresAt > now &&
-      settingsCache.get('company_card_typography')?.expiresAt > now &&
-      settingsCache.get('company_bm_card_typography')?.expiresAt > now &&
-      settingsCache.get('broker_card_typography')?.expiresAt > now;
+    if (canEditGlobalTypography) {
+      const now = Date.now();
+      const hasCachedSettings =
+        settingsCache.get('card_typography')?.expiresAt > now &&
+        settingsCache.get('company_card_typography')?.expiresAt > now &&
+        settingsCache.get('company_bm_card_typography')?.expiresAt > now &&
+        settingsCache.get('broker_card_typography')?.expiresAt > now;
 
-    if (hasCachedSettings && profileSamplesCache && profileSamplesCache.expiresAt > now) {
-      settings = settingsCache.get('card_typography').value;
-      companySettings = settingsCache.get('company_card_typography').value;
-      companyBmSettings = settingsCache.get('company_bm_card_typography').value;
-      brokerSettings = settingsCache.get('broker_card_typography').value;
-      ({ sampleTrader, sampleCompany, sampleBroker } = profileSamplesCache);
-    } else {
-      const [sRes, tSampleRes, cSampleRes, bSampleRes] = await db.batch(
-        [
-          {
-            sql: `SELECT key, value FROM settings WHERE key IN ('card_typography', 'company_card_typography', 'company_bm_card_typography', 'broker_card_typography')`,
-            args: [],
-          },
-          { sql: `SELECT * FROM traders WHERE member_type = 'trader' AND photo_path IS NOT NULL AND commercial_name_no IS NOT NULL AND commercial_name_no != '' LIMIT 1`, args: [] },
-          { sql: `SELECT * FROM traders WHERE member_type = 'company' AND photo_path IS NOT NULL AND commercial_name_no IS NOT NULL AND commercial_name_no != '' LIMIT 1`, args: [] },
-          { sql: `SELECT * FROM traders WHERE member_type = 'broker' AND photo_path IS NOT NULL AND commercial_name_no IS NOT NULL AND commercial_name_no != '' LIMIT 1`, args: [] },
-        ],
-        'read'
-      );
+      if (hasCachedSettings && profileSamplesCache && profileSamplesCache.expiresAt > now) {
+        settings = settingsCache.get('card_typography').value;
+        companySettings = settingsCache.get('company_card_typography').value;
+        companyBmSettings = settingsCache.get('company_bm_card_typography').value;
+        brokerSettings = settingsCache.get('broker_card_typography').value;
+        ({ sampleTrader, sampleCompany, sampleBroker } = profileSamplesCache);
+      } else {
+        const [sRes, tSampleRes, cSampleRes, bSampleRes] = await db.batch(
+          [
+            {
+              sql: `SELECT key, value FROM settings WHERE key IN ('card_typography', 'company_card_typography', 'company_bm_card_typography', 'broker_card_typography')`,
+              args: [],
+            },
+            { sql: `SELECT * FROM traders WHERE member_type = 'trader' AND photo_path IS NOT NULL AND commercial_name_no IS NOT NULL AND commercial_name_no != '' LIMIT 1`, args: [] },
+            { sql: `SELECT * FROM traders WHERE member_type = 'company' AND photo_path IS NOT NULL AND commercial_name_no IS NOT NULL AND commercial_name_no != '' LIMIT 1`, args: [] },
+            { sql: `SELECT * FROM traders WHERE member_type = 'broker' AND photo_path IS NOT NULL AND commercial_name_no IS NOT NULL AND commercial_name_no != '' LIMIT 1`, args: [] },
+          ],
+          'read'
+        );
 
-      const sMap = new Map(sRes.rows.map((r) => [r.key, r.value]));
-      const parseOr = (k, def) => {
-        try {
-          return sMap.has(k) && sMap.get(k) ? JSON.parse(sMap.get(k)) : def;
-        } catch {
-          return def;
-        }
-      };
+        const sMap = new Map(sRes.rows.map((r) => [r.key, r.value]));
+        const parseOr = (k, def) => {
+          try {
+            return sMap.has(k) && sMap.get(k) ? JSON.parse(sMap.get(k)) : def;
+          } catch {
+            return def;
+          }
+        };
 
-      settings = normalizeTraderTypography(parseOr('card_typography', DEFAULT_CARD_TYPOGRAPHY));
-      companySettings = parseOr('company_card_typography', DEFAULT_COMPANY_CARD_TYPOGRAPHY);
-      companyBmSettings = parseOr('company_bm_card_typography', DEFAULT_COMPANY_BM_CARD_TYPOGRAPHY);
-      brokerSettings = parseOr('broker_card_typography', DEFAULT_BROKER_CARD_TYPOGRAPHY);
+        settings = normalizeTraderTypography(parseOr('card_typography', DEFAULT_CARD_TYPOGRAPHY));
+        companySettings = parseOr('company_card_typography', DEFAULT_COMPANY_CARD_TYPOGRAPHY);
+        companyBmSettings = parseOr('company_bm_card_typography', DEFAULT_COMPANY_BM_CARD_TYPOGRAPHY);
+        brokerSettings = parseOr('broker_card_typography', DEFAULT_BROKER_CARD_TYPOGRAPHY);
 
-      settingsCache.set('card_typography', { value: settings, expiresAt: now + SETTINGS_TTL_MS });
-      settingsCache.set('company_card_typography', { value: companySettings, expiresAt: now + SETTINGS_TTL_MS });
-      settingsCache.set('company_bm_card_typography', { value: companyBmSettings, expiresAt: now + SETTINGS_TTL_MS });
-      settingsCache.set('broker_card_typography', { value: brokerSettings, expiresAt: now + SETTINGS_TTL_MS });
+        settingsCache.set('card_typography', { value: settings, expiresAt: now + SETTINGS_TTL_MS });
+        settingsCache.set('company_card_typography', { value: companySettings, expiresAt: now + SETTINGS_TTL_MS });
+        settingsCache.set('company_bm_card_typography', { value: companyBmSettings, expiresAt: now + SETTINGS_TTL_MS });
+        settingsCache.set('broker_card_typography', { value: brokerSettings, expiresAt: now + SETTINGS_TTL_MS });
 
-      sampleTrader = tSampleRes.first || {
-        name: 'حسين عبد الاله جعفر',
-        english_name: 'Hussein Abdul-Ilah Jaafar',
-        commercial_name: 'اسواق بركات الرحمن',
-        commercial_name_no: '49269',
-        activity: 'المواد الغذائية',
-        english_activity: 'Alimentative materials',
-        card_class: '4',
-        card_no: '7613',
-        renewal_no: '1303',
-        affiliation_date: '2026-10-12',
-        expire_date: '2026-12-31',
-        photo_path: '/templates/avatar_placeholder.png',
-        uuid: 'sample-uuid',
-        member_type: 'trader'
-      };
+        sampleTrader = tSampleRes.first || {
+          name: 'حسين عبد الاله جعفر',
+          english_name: 'Hussein Abdul-Ilah Jaafar',
+          commercial_name: 'اسواق بركات الرحمن',
+          commercial_name_no: '49269',
+          activity: 'المواد الغذائية',
+          english_activity: 'Alimentative materials',
+          card_class: '4',
+          card_no: '7613',
+          renewal_no: '1303',
+          affiliation_date: '2026-10-12',
+          expire_date: '2026-12-31',
+          photo_path: '/templates/avatar_placeholder.png',
+          uuid: 'sample-uuid',
+          member_type: 'trader'
+        };
 
-      sampleCompany = cSampleRes.first || {
-        name: 'محمد عبد الكريم عبد الحسين',
-        english_name: 'MOHAMMED ABDULKAREEM A. AL',
-        company_name: 'الطلبات',
-        english_company_name: 'ALTALBAT CO.',
-        ceo_name: 'محمد عبد الكريم عبد الحسين',
-        english_ceo_name: 'MOHAMMED ABDULKAREEM A. AL',
-        commercial_name: 'الطلبات',
-        activity: 'توسط بيع وشراء العملات',
-        english_activity: 'Foreign currency brokerage services',
-        incorporation_certificate_no: '84067',
-        incorporation_certificate_symbol: 'مش',
-        commercial_name_no: '49349',
-        card_class: '0',
-        card_no: '996',
-        renewal_no: '377',
-        affiliation_date: '2026-11-03',
-        expire_date: '2026-12-31',
-        photo_path: '/templates/avatar_placeholder.png',
-        uuid: 'sample-company-uuid',
-        member_type: 'company'
-      };
+        sampleCompany = cSampleRes.first || {
+          name: 'محمد عبد الكريم عبد الحسين',
+          english_name: 'MOHAMMED ABDULKAREEM A. AL',
+          company_name: 'الطلبات',
+          english_company_name: 'ALTALBAT CO.',
+          ceo_name: 'محمد عبد الكريم عبد الحسين',
+          english_ceo_name: 'MOHAMMED ABDULKAREEM A. AL',
+          commercial_name: 'الطلبات',
+          activity: 'توسط بيع وشراء العملات',
+          english_activity: 'Foreign currency brokerage services',
+          incorporation_certificate_no: '84067',
+          incorporation_certificate_symbol: 'مش',
+          commercial_name_no: '49349',
+          card_class: '0',
+          card_no: '996',
+          renewal_no: '377',
+          affiliation_date: '2026-11-03',
+          expire_date: '2026-12-31',
+          photo_path: '/templates/avatar_placeholder.png',
+          uuid: 'sample-company-uuid',
+          member_type: 'company'
+        };
 
-      sampleBroker = bSampleRes.first || {
-        name: 'حسين حازم فرحان',
-        english_name: 'HUSSEIN HAZIM FARHAN',
-        commercial_name: 'مكتب طريق العلماء',
-        commercial_name_no: '49465',
-        activity: 'دلالية العقارات',
-        english_activity: 'Real Estates BROKER',
-        card_class: '1',
-        card_no: '1337',
-        renewal_no: '773',
-        affiliation_date: '2026-11-05',
-        expire_date: '2027-11-04',
-        photo_path: '/templates/avatar_placeholder.png',
-        uuid: 'sample-broker-uuid',
-        member_type: 'broker'
-      };
+        sampleBroker = bSampleRes.first || {
+          name: 'حسين حازم فرحان',
+          english_name: 'HUSSEIN HAZIM FARHAN',
+          commercial_name: 'مكتب طريق العلماء',
+          commercial_name_no: '49465',
+          activity: 'دلالية العقارات',
+          english_activity: 'Real Estates BROKER',
+          card_class: '1',
+          card_no: '1337',
+          renewal_no: '773',
+          affiliation_date: '2026-11-05',
+          expire_date: '2027-11-04',
+          photo_path: '/templates/avatar_placeholder.png',
+          uuid: 'sample-broker-uuid',
+          member_type: 'broker'
+        };
 
-      profileSamplesCache = { sampleTrader, sampleCompany, sampleBroker, expiresAt: now + SETTINGS_TTL_MS };
+        profileSamplesCache = { sampleTrader, sampleCompany, sampleBroker, expiresAt: now + SETTINGS_TTL_MS };
+      }
     }
 
     const t = res.locals.t || createTranslator(req.lang || 'ar');
@@ -2021,7 +2032,13 @@ app.get('/profile', async (req, res) => {
       const rawUsers = await db.all(
         "SELECT * FROM users ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, id ASC"
       );
-      usersList = rawUsers.map(sanitizeUser);
+      usersList = [];
+      for (const row of rawUsers) {
+        usersList.push({
+          ...sanitizeUser(row),
+          plain_password: await decryptRevealPassword(db, row),
+        });
+      }
       activeAdminCount = usersList.filter((u) => u.role === 'admin' && u.is_active).length;
     }
 
@@ -2183,10 +2200,12 @@ app.post('/profile/password', async (req, res) => {
     }
 
     const newHash = await hashPassword(newPassword);
+    const newEnc = await encryptRevealPassword(db, newPassword);
     const now = formatUtcTimestamp();
     await db.run(
-      'UPDATE users SET password_hash = ?, is_default_password = 0, updated_at = ? WHERE id = ?',
+      'UPDATE users SET password_hash = ?, password_enc = ?, is_default_password = 0, updated_at = ? WHERE id = ?',
       newHash,
+      newEnc,
       now,
       req.user.id
     );
@@ -2239,23 +2258,30 @@ app.post('/profile/users', requireAdmin, async (req, res) => {
 
     const canRestore = role === 'admin' ? 1 : (parseBoolCheckbox(req.body?.can_restore_deleted) ? 1 : 0);
     const canPermanentDelete = role === 'admin' ? 1 : (parseBoolCheckbox(req.body?.can_permanent_delete) ? 1 : 0);
+    const canEditGlobalTypo = role === 'admin' ? 1 : (parseBoolCheckbox(req.body?.can_edit_global_typography) ? 1 : 0);
+    const canEditCardTypo = role === 'admin' ? 1 : (parseBoolCheckbox(req.body?.can_edit_card_typography) ? 1 : 0);
     const passwordHash = await hashPassword(password);
+    const passwordEnc = await encryptRevealPassword(db, password);
     const now = formatUtcTimestamp();
 
     try {
       await db.run(
         `INSERT INTO users (
-          username, email, name, password_hash, role,
-          can_restore_deleted, can_permanent_delete, is_active,
+          username, email, name, password_hash, password_enc, role,
+          can_restore_deleted, can_permanent_delete,
+          can_edit_global_typography, can_edit_card_typography, is_active,
           is_default_password, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
         username,
         email,
         name,
         passwordHash,
+        passwordEnc,
         role,
         canRestore,
         canPermanentDelete,
+        canEditGlobalTypo,
+        canEditCardTypo,
         now,
         now
       );
@@ -2343,13 +2369,38 @@ app.post('/profile/users/:id/update', requireAdmin, async (req, res) => {
 
     const nextCanRestore = nextRole === 'admin' ? 1 : (parseBoolCheckbox(req.body?.can_restore_deleted) ? 1 : 0);
     const nextCanPermDelete = nextRole === 'admin' ? 1 : (parseBoolCheckbox(req.body?.can_permanent_delete) ? 1 : 0);
+    const nextCanEditGlobalTypo = nextRole === 'admin' ? 1 : (parseBoolCheckbox(req.body?.can_edit_global_typography) ? 1 : 0);
+    const nextCanEditCardTypo = nextRole === 'admin' ? 1 : (parseBoolCheckbox(req.body?.can_edit_card_typography) ? 1 : 0);
+    const rawPassword = String(req.body?.password ?? '');
+    let nextPasswordHash = targetUser.password_hash;
+    let nextPasswordEnc = targetUser.password_enc || null;
+    let nextIsDefaultPassword = Number(targetUser.is_default_password) === 1 ? 1 : 0;
+    let passwordChanged = false;
+
+    if (rawPassword.length > 0) {
+      const matchesExisting = await verifyPassword(rawPassword, targetUser.password_hash);
+      if (!matchesExisting) {
+        if (rawPassword.length < 6) {
+          return res.redirect('/profile?err=err_password_short#users-section');
+        }
+        nextPasswordHash = await hashPassword(rawPassword);
+        nextPasswordEnc = await encryptRevealPassword(db, rawPassword);
+        nextIsDefaultPassword = 0;
+        passwordChanged = true;
+      } else if (!targetUser.password_enc) {
+        nextPasswordEnc = await encryptRevealPassword(db, rawPassword);
+      }
+    }
+
     const now = formatUtcTimestamp();
 
     try {
       await db.run(
         `UPDATE users
          SET name = ?, username = ?, email = ?, role = ?, is_active = ?,
-             can_restore_deleted = ?, can_permanent_delete = ?, updated_at = ?
+             can_restore_deleted = ?, can_permanent_delete = ?,
+             can_edit_global_typography = ?, can_edit_card_typography = ?,
+             password_hash = ?, password_enc = ?, is_default_password = ?, updated_at = ?
          WHERE id = ?`,
         name,
         username,
@@ -2358,6 +2409,11 @@ app.post('/profile/users/:id/update', requireAdmin, async (req, res) => {
         nextIsActive,
         nextCanRestore,
         nextCanPermDelete,
+        nextCanEditGlobalTypo,
+        nextCanEditCardTypo,
+        nextPasswordHash,
+        nextPasswordEnc,
+        nextIsDefaultPassword,
         now,
         targetId
       );
@@ -2370,6 +2426,8 @@ app.post('/profile/users/:id/update', requireAdmin, async (req, res) => {
 
     if (!nextIsActive) {
       await deleteAllUserSessions(db, targetId);
+    } else if (passwordChanged) {
+      await deleteAllUserSessions(db, targetId, targetId === req.user.id ? req.sessionTokenHash : null);
     }
 
     return res.redirect('/profile?user_saved=updated#users-section');
@@ -2399,10 +2457,12 @@ app.post('/profile/users/:id/password', requireAdmin, async (req, res) => {
     }
 
     const newHash = await hashPassword(newPassword);
+    const newEnc = await encryptRevealPassword(db, newPassword);
     const now = formatUtcTimestamp();
     await db.run(
-      'UPDATE users SET password_hash = ?, is_default_password = 0, updated_at = ? WHERE id = ?',
+      'UPDATE users SET password_hash = ?, password_enc = ?, is_default_password = 0, updated_at = ? WHERE id = ?',
       newHash,
+      newEnc,
       now,
       targetId
     );
@@ -2456,7 +2516,7 @@ app.get('/api/settings/card-typography', async (req, res) => {
 });
 
 // Save Card Typography Settings API
-app.post('/api/settings/card-typography', async (req, res) => {
+app.post('/api/settings/card-typography', requirePermission('edit_global_typography'), async (req, res) => {
   try {
     const newSettings = req.body.settings || req.body;
     await db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('card_typography', ?)").run(JSON.stringify(newSettings));
@@ -2468,7 +2528,7 @@ app.post('/api/settings/card-typography', async (req, res) => {
 });
 
 // Reset Card Typography Settings API
-app.post('/api/settings/card-typography/reset', async (req, res) => {
+app.post('/api/settings/card-typography/reset', requirePermission('edit_global_typography'), async (req, res) => {
   try {
     await db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('card_typography', ?)").run(JSON.stringify(DEFAULT_CARD_TYPOGRAPHY));
     invalidateSettingsCache('card_typography');
@@ -2485,7 +2545,7 @@ app.get('/api/settings/company-card-typography', async (req, res) => {
 });
 
 // Save Company Card Typography Settings API
-app.post('/api/settings/company-card-typography', async (req, res) => {
+app.post('/api/settings/company-card-typography', requirePermission('edit_global_typography'), async (req, res) => {
   try {
     const newSettings = req.body.settings || req.body;
     await db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('company_card_typography', ?)").run(JSON.stringify(newSettings));
@@ -2497,7 +2557,7 @@ app.post('/api/settings/company-card-typography', async (req, res) => {
 });
 
 // Reset Company Card Typography Settings API
-app.post('/api/settings/company-card-typography/reset', async (req, res) => {
+app.post('/api/settings/company-card-typography/reset', requirePermission('edit_global_typography'), async (req, res) => {
   try {
     await db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('company_card_typography', ?)").run(JSON.stringify(DEFAULT_COMPANY_CARD_TYPOGRAPHY));
     invalidateSettingsCache('company_card_typography');
@@ -2514,7 +2574,7 @@ app.get('/api/settings/company-bm-card-typography', async (req, res) => {
 });
 
 // Save Company BM Card Typography Settings API
-app.post('/api/settings/company-bm-card-typography', async (req, res) => {
+app.post('/api/settings/company-bm-card-typography', requirePermission('edit_global_typography'), async (req, res) => {
   try {
     const newSettings = req.body.settings || req.body;
     await db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('company_bm_card_typography', ?)").run(JSON.stringify(newSettings));
@@ -2526,7 +2586,7 @@ app.post('/api/settings/company-bm-card-typography', async (req, res) => {
 });
 
 // Reset Company BM Card Typography Settings API
-app.post('/api/settings/company-bm-card-typography/reset', async (req, res) => {
+app.post('/api/settings/company-bm-card-typography/reset', requirePermission('edit_global_typography'), async (req, res) => {
   try {
     await db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('company_bm_card_typography', ?)").run(JSON.stringify(DEFAULT_COMPANY_BM_CARD_TYPOGRAPHY));
     invalidateSettingsCache('company_bm_card_typography');
@@ -2543,7 +2603,7 @@ app.get('/api/settings/broker-card-typography', async (req, res) => {
 });
 
 // Save Broker Card Typography Settings API
-app.post('/api/settings/broker-card-typography', async (req, res) => {
+app.post('/api/settings/broker-card-typography', requirePermission('edit_global_typography'), async (req, res) => {
   try {
     const newSettings = req.body.settings || req.body;
     await db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('broker_card_typography', ?)").run(JSON.stringify(newSettings));
@@ -2555,7 +2615,7 @@ app.post('/api/settings/broker-card-typography', async (req, res) => {
 });
 
 // Reset Broker Card Typography Settings API
-app.post('/api/settings/broker-card-typography/reset', async (req, res) => {
+app.post('/api/settings/broker-card-typography/reset', requirePermission('edit_global_typography'), async (req, res) => {
   try {
     await db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('broker_card_typography', ?)").run(JSON.stringify(DEFAULT_BROKER_CARD_TYPOGRAPHY));
     invalidateSettingsCache('broker_card_typography');
@@ -2670,7 +2730,7 @@ app.get(
 );
 
 // Save Custom Typography for Single Trader
-app.post('/api/traders/:id/typography', async (req, res) => {
+app.post('/api/traders/:id/typography', requirePermission('edit_card_typography'), async (req, res) => {
   try {
     const typoJson = JSON.stringify(req.body.typography || req.body);
     const { clause, param } = buildKeyWhereClause(req.params.id);
@@ -2682,7 +2742,7 @@ app.post('/api/traders/:id/typography', async (req, res) => {
 });
 
 // Reset Custom Typography for Single Trader
-app.post('/api/traders/:id/typography/reset', async (req, res) => {
+app.post('/api/traders/:id/typography/reset', requirePermission('edit_card_typography'), async (req, res) => {
   try {
     const { clause, param } = buildKeyWhereClause(req.params.id);
     await db.prepare(`UPDATE traders SET custom_typography = NULL WHERE ${clause}`).run(param);

@@ -12,6 +12,7 @@ const RATE_LIMIT_MAX_FAILURES = 10;
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 
 const loginFailures = new Map();
+let cachedRevealKeyBuf = null;
 
 /**
  * Normalize a username for case-insensitive matching and storage.
@@ -83,6 +84,151 @@ export async function verifyPassword(password, storedHash) {
   } catch (_) {
     return false;
   }
+}
+
+/**
+ * Execute a SQL statement against either a @libsql/client instance or the db.js wrapper.
+ */
+async function execQuery(dbOrClient, sql, args = []) {
+  if (!dbOrClient) {
+    throw new Error('Database client is required');
+  }
+  const safeArgs = Array.isArray(args) ? args : [];
+  if (typeof dbOrClient.execute === 'function') {
+    const res = await dbOrClient.execute({ sql, args: safeArgs });
+    return { rows: res?.rows || [] };
+  }
+  const isRead = /^\s*(SELECT|PRAGMA|WITH)\b/i.test(String(sql || ''));
+  if (isRead) {
+    if (typeof dbOrClient.all === 'function' && !/\bLIMIT\s+1\b/i.test(sql)) {
+      const rows = await dbOrClient.all(sql, ...safeArgs);
+      return { rows: Array.isArray(rows) ? rows : [] };
+    }
+    if (typeof dbOrClient.get === 'function') {
+      const row = await dbOrClient.get(sql, ...safeArgs);
+      return { rows: row ? [row] : [] };
+    }
+    if (typeof dbOrClient.all === 'function') {
+      const rows = await dbOrClient.all(sql, ...safeArgs);
+      return { rows: Array.isArray(rows) ? rows : [] };
+    }
+  }
+  if (typeof dbOrClient.run === 'function') {
+    await dbOrClient.run(sql, ...safeArgs);
+    return { rows: [] };
+  }
+  throw new Error('Unsupported database client interface');
+}
+
+/**
+ * Load or lazily generate the 32-byte AES-256-GCM key used for admin password reveal.
+ */
+export async function getOrCreateRevealKey(dbOrClient) {
+  if (cachedRevealKeyBuf) {
+    return cachedRevealKeyBuf;
+  }
+
+  const envKey = String(process.env.PASSWORD_REVEAL_KEY || '').trim();
+  if (envKey) {
+    cachedRevealKeyBuf = /^[0-9a-f]{64}$/i.test(envKey)
+      ? Buffer.from(envKey, 'hex')
+      : crypto.createHash('sha256').update(envKey, 'utf8').digest();
+    return cachedRevealKeyBuf;
+  }
+
+  await execQuery(
+    dbOrClient,
+    'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)'
+  );
+
+  const existingRes = await execQuery(
+    dbOrClient,
+    "SELECT value FROM settings WHERE key = 'auth_reveal_key' LIMIT 1"
+  );
+  const existingVal = String(existingRes.rows?.[0]?.value || '').trim();
+  if (/^[0-9a-f]{64}$/i.test(existingVal)) {
+    cachedRevealKeyBuf = Buffer.from(existingVal, 'hex');
+    return cachedRevealKeyBuf;
+  }
+
+  const generatedHex = crypto.randomBytes(32).toString('hex');
+  await execQuery(
+    dbOrClient,
+    "INSERT OR IGNORE INTO settings (key, value) VALUES ('auth_reveal_key', ?)",
+    [generatedHex]
+  );
+
+  const finalRes = await execQuery(
+    dbOrClient,
+    "SELECT value FROM settings WHERE key = 'auth_reveal_key' LIMIT 1"
+  );
+  const finalVal = String(finalRes.rows?.[0]?.value || '').trim();
+  if (/^[0-9a-f]{64}$/i.test(finalVal)) {
+    cachedRevealKeyBuf = Buffer.from(finalVal, 'hex');
+    return cachedRevealKeyBuf;
+  }
+
+  throw new Error('Failed to load or create auth_reveal_key');
+}
+
+/**
+ * Encrypt a plaintext password with AES-256-GCM for admin reveal; returns null for blank input.
+ */
+export async function encryptRevealPassword(dbOrClient, plaintext) {
+  if (plaintext === null || plaintext === undefined || plaintext === '') {
+    return null;
+  }
+  const text = String(plaintext);
+  if (!text) return null;
+
+  const key = await getOrCreateRevealKey(dbOrClient);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `enc1$${iv.toString('hex')}$${tag.toString('hex')}$${encrypted.toString('hex')}`;
+}
+
+/**
+ * Decrypt a user's stored reveal password for admin visibility, with default-admin fallback.
+ */
+export async function decryptRevealPassword(dbOrClient, userRow) {
+  if (!userRow) return null;
+
+  if (typeof userRow.password_enc === 'string' && userRow.password_enc.startsWith('enc1$')) {
+    const parts = userRow.password_enc.split('$');
+    if (parts.length !== 4 || parts[0] !== 'enc1') return null;
+
+    const [, ivHex, tagHex, dataHex] = parts;
+    if (
+      !/^[0-9a-f]{24}$/i.test(ivHex) ||
+      !/^[0-9a-f]{32}$/i.test(tagHex) ||
+      !dataHex ||
+      dataHex.length % 2 !== 0 ||
+      !/^[0-9a-f]+$/i.test(dataHex)
+    ) {
+      return null;
+    }
+
+    try {
+      const key = await getOrCreateRevealKey(dbOrClient);
+      const iv = Buffer.from(ivHex, 'hex');
+      const tag = Buffer.from(tagHex, 'hex');
+      const data = Buffer.from(dataHex, 'hex');
+      const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+      decipher.setAuthTag(tag);
+      const decrypted = Buffer.concat([decipher.update(data), decipher.final()]);
+      return decrypted.toString('utf8');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  if (Number(userRow.is_default_password) === 1) {
+    return String(process.env.DEFAULT_ADMIN_PASSWORD || 'admin123');
+  }
+
+  return null;
 }
 
 /**
@@ -168,6 +314,14 @@ export function sanitizeUser(row) {
     role: row.role === 'admin' ? 'admin' : 'staff',
     can_restore_deleted: Number(row.can_restore_deleted) === 1,
     can_permanent_delete: Number(row.can_permanent_delete) === 1,
+    can_edit_global_typography:
+      row.can_edit_global_typography === undefined
+        ? true
+        : Number(row.can_edit_global_typography) === 1,
+    can_edit_card_typography:
+      row.can_edit_card_typography === undefined
+        ? true
+        : Number(row.can_edit_card_typography) === 1,
     is_active: Number(row.is_active) === 1,
     is_default_password: Number(row.is_default_password) === 1,
     created_at: row.created_at || '',
@@ -184,6 +338,8 @@ export function getUserPermissions(user) {
       isAdmin: false,
       canRestoreDeleted: false,
       canPermanentDelete: false,
+      canEditGlobalTypography: false,
+      canEditCardTypography: false,
     };
   }
   const isAdmin = user.role === 'admin';
@@ -191,6 +347,8 @@ export function getUserPermissions(user) {
     isAdmin,
     canRestoreDeleted: isAdmin || Boolean(user.can_restore_deleted),
     canPermanentDelete: isAdmin || Boolean(user.can_permanent_delete),
+    canEditGlobalTypography: isAdmin || Boolean(user.can_edit_global_typography),
+    canEditCardTypography: isAdmin || Boolean(user.can_edit_card_typography),
   };
 }
 
@@ -271,15 +429,31 @@ export async function ensureAuthTablesAndDefaultAdmin(sqliteClient) {
       email TEXT UNIQUE COLLATE NOCASE,
       name TEXT NOT NULL,
       password_hash TEXT NOT NULL,
+      password_enc TEXT,
       role TEXT NOT NULL DEFAULT 'staff' CHECK (role IN ('admin', 'staff')),
       can_restore_deleted INTEGER NOT NULL DEFAULT 0,
       can_permanent_delete INTEGER NOT NULL DEFAULT 0,
+      can_edit_global_typography INTEGER NOT NULL DEFAULT 1,
+      can_edit_card_typography INTEGER NOT NULL DEFAULT 1,
       is_active INTEGER NOT NULL DEFAULT 1,
       is_default_password INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )
   `);
+
+  const tableInfo = await sqliteClient.execute('PRAGMA table_info(users)');
+  const cols = new Set((tableInfo.rows || []).map((r) => String(r.name)));
+  for (const colName of ['can_edit_global_typography', 'can_edit_card_typography']) {
+    if (!cols.has(colName)) {
+      await sqliteClient.execute(
+        `ALTER TABLE users ADD COLUMN ${colName} INTEGER NOT NULL DEFAULT 1`
+      );
+    }
+  }
+  if (!cols.has('password_enc')) {
+    await sqliteClient.execute('ALTER TABLE users ADD COLUMN password_enc TEXT');
+  }
 
   await sqliteClient.execute(`
     CREATE TABLE IF NOT EXISTS user_sessions (
@@ -308,18 +482,20 @@ export async function ensureAuthTablesAndDefaultAdmin(sqliteClient) {
     const email = normalizeEmail(process.env.DEFAULT_ADMIN_EMAIL || 'admin@k-coc.org');
     const isDefaultPassword = process.env.DEFAULT_ADMIN_PASSWORD ? 0 : 1;
     const passwordHash = await hashPassword(password);
+    const passwordEnc = await encryptRevealPassword(sqliteClient, password);
     const now = formatUtcTimestamp();
 
     try {
       await sqliteClient.execute({
         sql: `
           INSERT INTO users (
-            username, email, name, password_hash, role,
-            can_restore_deleted, can_permanent_delete, is_active,
-            is_default_password, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, 'admin', 1, 1, 1, ?, ?, ?)
+            username, email, name, password_hash, password_enc, role,
+            can_restore_deleted, can_permanent_delete,
+            can_edit_global_typography, can_edit_card_typography,
+            is_active, is_default_password, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, 'admin', 1, 1, 1, 1, 1, ?, ?, ?)
         `,
-        args: [username, email, name, passwordHash, isDefaultPassword, now, now],
+        args: [username, email, name, passwordHash, passwordEnc, isDefaultPassword, now, now],
       });
     } catch (err) {
       if (!/UNIQUE/i.test(String(err?.message || ''))) {
@@ -577,16 +753,29 @@ export function createAuthMiddlewares({
     return renderForbidden(req, res, 'auth.forbidden_admin');
   }
 
+  const PERMISSION_SPECS = new Map([
+    ['restore_deleted', { flag: 'canRestoreDeleted', forbiddenKey: 'auth.forbidden_restore' }],
+    [
+      'permanent_delete',
+      { flag: 'canPermanentDelete', forbiddenKey: 'auth.forbidden_permanent_delete' },
+    ],
+    [
+      'edit_global_typography',
+      { flag: 'canEditGlobalTypography', forbiddenKey: 'auth.forbidden_global_typography' },
+    ],
+    [
+      'edit_card_typography',
+      { flag: 'canEditCardTypography', forbiddenKey: 'auth.forbidden_card_typography' },
+    ],
+  ]);
+
   function requirePermission(perm) {
     return (req, res, next) => {
       const perms = getUserPermissions(req.user);
-      if (perm === 'restore_deleted') {
-        if (perms.canRestoreDeleted) return next();
-        return renderForbidden(req, res, 'auth.forbidden_restore');
-      }
-      if (perm === 'permanent_delete') {
-        if (perms.canPermanentDelete) return next();
-        return renderForbidden(req, res, 'auth.forbidden_permanent_delete');
+      const spec = PERMISSION_SPECS.get(perm);
+      if (spec) {
+        if (perms[spec.flag]) return next();
+        return renderForbidden(req, res, spec.forbiddenKey);
       }
       if (perms.isAdmin) {
         return next();

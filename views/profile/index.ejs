@@ -1,4 +1,5 @@
-﻿<!DOCTYPE html>
+﻿<% const canEditGlobalTypo = Boolean(typeof permissions !== 'undefined' && permissions && permissions.canEditGlobalTypography); %>
+<!DOCTYPE html>
 <html lang="<%= lang %>">
 <head>
     <meta charset="utf-8">
@@ -656,17 +657,59 @@
             display: flex;
             flex-direction: column;
             gap: 0.45rem;
-            min-width: 210px;
+            min-width: 140px;
         }
-        .users-inline-pw {
+        .users-pw-field {
+            position: relative;
             display: flex;
-            gap: 0.35rem;
             align-items: center;
+            gap: 0.35rem;
+            width: 100%;
         }
-        .users-inline-pw input {
-            min-width: 110px;
-            padding: 0.36rem 0.5rem;
-            font-size: 0.78rem;
+        .users-pw-eye-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            width: 2.15rem;
+            height: 2.15rem;
+            padding: 0;
+            border-radius: 0.375rem;
+            border: 1px solid #d1d5db;
+            background-color: #f9fafb;
+            color: #4b5563;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+        .users-pw-eye-btn:hover {
+            background-color: #eef2ff;
+            border-color: #a5b4fc;
+            color: #3730a3;
+        }
+        .users-pw-eye-btn.is-revealed {
+            background-color: #eef2ff;
+            border-color: #6366f1;
+            color: #4338ca;
+        }
+        .users-pw-eye-btn:focus-visible {
+            outline: none;
+            border-color: #4f46e5;
+            box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.15);
+        }
+        .users-pw-eye-btn svg {
+            width: 1rem;
+            height: 1rem;
+            display: block;
+            pointer-events: none;
+        }
+        .users-pw-eye-btn .icon-eye-off {
+            display: none;
+        }
+        .users-pw-eye-btn.is-revealed .icon-eye {
+            display: none;
+        }
+        .users-pw-eye-btn.is-revealed .icon-eye-off {
+            display: block;
         }
     </style>
 </head>
@@ -695,7 +738,9 @@
                     <% if (typeof permissions !== 'undefined' && permissions && permissions.isAdmin) { %>
                     <a href="#users-section" class="profile-jump-pill"><%= t('profile.jump_users') %></a>
                     <% } %>
+                    <% if (canEditGlobalTypo) { %>
                     <a href="#studio-section" class="profile-jump-pill"><%= t('profile.jump_studio') %></a>
+                    <% } %>
                 </nav>
 
                 <!-- Status & Error Alert Banners -->
@@ -721,6 +766,7 @@
                 </div>
                 <% } %>
 
+                <% if (canEditGlobalTypo) { %>
                 <!-- Toast Alert -->
                 <div id="saveAlert" style="display: none;" class="p-4 rounded-md bg-green-50 border border-green-200">
                     <div class="flex">
@@ -2410,6 +2456,7 @@
 
                     </div>
                 </div>
+                <% } %>
 
                 <!-- Account Information Form -->
                 <div id="account-section" class="profile-section-card" dir="<%= isAr ? 'rtl' : 'ltr' %>">
@@ -2503,14 +2550,22 @@
                                 </div>
                             </div>
 
-                            <div class="users-perms-row">
+                            <div class="users-perms-row" data-role-perms="new">
                                 <label class="users-check-label">
-                                    <input type="checkbox" id="new_can_restore" name="can_restore_deleted" value="1">
+                                    <input type="checkbox" id="new_can_restore" name="can_restore_deleted" value="1" data-perm-checkbox>
                                     <span><%= t('perm.restore_deleted') %></span>
                                 </label>
                                 <label class="users-check-label">
-                                    <input type="checkbox" id="new_can_perm_delete" name="can_permanent_delete" value="1">
+                                    <input type="checkbox" id="new_can_perm_delete" name="can_permanent_delete" value="1" data-perm-checkbox>
                                     <span><%= t('perm.permanent_delete') %></span>
+                                </label>
+                                <label class="users-check-label">
+                                    <input type="checkbox" id="new_can_edit_global_typography" name="can_edit_global_typography" value="1" checked data-perm-checkbox>
+                                    <span><%= t('perm.edit_global_typography') %></span>
+                                </label>
+                                <label class="users-check-label">
+                                    <input type="checkbox" id="new_can_edit_card_typography" name="can_edit_card_typography" value="1" checked data-perm-checkbox>
+                                    <span><%= t('perm.edit_card_typography') %></span>
                                 </label>
                             </div>
 
@@ -2526,7 +2581,7 @@
                         <table class="users-table">
                             <thead>
                                 <tr>
-                                    <th><%= t('profile.name') %> / <%= t('profile.username') %> / <%= t('profile.email') %></th>
+                                    <th><%= t('profile.name') %> / <%= t('profile.username') %> / <%= t('users.password_col') %></th>
                                     <th><%= t('users.role') %></th>
                                     <th><%= t('users.permissions') %></th>
                                     <th><%= t('users.status') %></th>
@@ -2546,7 +2601,7 @@
                                     <tr>
                                         <td>
                                             <form id="<%= rowFormId %>" method="post" action="/profile/users/<%= u.id %>/update"></form>
-                                            <div style="display: flex; flex-direction: column; gap: 0.45rem; min-width: 190px;">
+                                            <div style="display: flex; flex-direction: column; gap: 0.45rem; min-width: 215px;">
                                                 <div style="display: flex; align-items: center; gap: 0.35rem;">
                                                     <input type="text" form="<%= rowFormId %>" name="name" value="<%= u.name %>" class="profile-input" required>
                                                     <% if (isSelf) { %>
@@ -2555,6 +2610,32 @@
                                                 </div>
                                                 <input type="text" form="<%= rowFormId %>" name="username" value="<%= u.username %>" minlength="2" class="profile-input" required>
                                                 <input type="email" form="<%= rowFormId %>" name="email" value="<%= u.email || '' %>" placeholder="<%= t('profile.email') %>" class="profile-input">
+                                                <div class="users-pw-field">
+                                                    <input type="password"
+                                                           form="<%= rowFormId %>"
+                                                           name="password"
+                                                           value="<%= u.plain_password || '' %>"
+                                                           minlength="6"
+                                                           placeholder="<%= u.plain_password ? '' : t('users.password_hint_unrecorded') %>"
+                                                           autocomplete="new-password"
+                                                           class="profile-input"
+                                                           style="flex: 1; min-width: 140px;">
+                                                    <button type="button"
+                                                            class="users-pw-eye-btn"
+                                                            data-toggle-pw-btn
+                                                            aria-pressed="false"
+                                                            title="<%= t('users.toggle_password_visibility') %>"
+                                                            aria-label="<%= t('users.toggle_password_visibility') %>">
+                                                        <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                                            <circle cx="12" cy="12" r="3"></circle>
+                                                        </svg>
+                                                        <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                                                            <line x1="1" y1="1" x2="23" y2="23"></line>
+                                                        </svg>
+                                                    </button>
+                                                </div>
                                             </div>
                                         </td>
                                         <td>
@@ -2564,13 +2645,14 @@
                                             </select>
                                         </td>
                                         <td>
-                                            <div style="display: flex; flex-direction: column; gap: 0.45rem; min-width: 185px;">
+                                            <div data-role-perms="row-<%= u.id %>" style="display: flex; flex-direction: column; gap: 0.45rem; min-width: 215px;">
                                                 <label class="users-check-label <%= isAdminRow ? 'is-disabled' : '' %>">
                                                     <input type="checkbox"
                                                            form="<%= rowFormId %>"
                                                            id="row_<%= u.id %>_can_restore"
                                                            name="can_restore_deleted"
                                                            value="1"
+                                                           data-perm-checkbox
                                                            <%= (isAdminRow || u.can_restore_deleted) ? 'checked' : '' %>
                                                            <%= isAdminRow ? 'disabled' : '' %>>
                                                     <span><%= t('perm.restore_deleted') %></span>
@@ -2581,9 +2663,32 @@
                                                            id="row_<%= u.id %>_can_perm_delete"
                                                            name="can_permanent_delete"
                                                            value="1"
+                                                           data-perm-checkbox
                                                            <%= (isAdminRow || u.can_permanent_delete) ? 'checked' : '' %>
                                                            <%= isAdminRow ? 'disabled' : '' %>>
                                                     <span><%= t('perm.permanent_delete') %></span>
+                                                </label>
+                                                <label class="users-check-label <%= isAdminRow ? 'is-disabled' : '' %>">
+                                                    <input type="checkbox"
+                                                           form="<%= rowFormId %>"
+                                                           id="row_<%= u.id %>_can_edit_global_typography"
+                                                           name="can_edit_global_typography"
+                                                           value="1"
+                                                           data-perm-checkbox
+                                                           <%= (isAdminRow || u.can_edit_global_typography) ? 'checked' : '' %>
+                                                           <%= isAdminRow ? 'disabled' : '' %>>
+                                                    <span><%= t('perm.edit_global_typography') %></span>
+                                                </label>
+                                                <label class="users-check-label <%= isAdminRow ? 'is-disabled' : '' %>">
+                                                    <input type="checkbox"
+                                                           form="<%= rowFormId %>"
+                                                           id="row_<%= u.id %>_can_edit_card_typography"
+                                                           name="can_edit_card_typography"
+                                                           value="1"
+                                                           data-perm-checkbox
+                                                           <%= (isAdminRow || u.can_edit_card_typography) ? 'checked' : '' %>
+                                                           <%= isAdminRow ? 'disabled' : '' %>>
+                                                    <span><%= t('perm.edit_card_typography') %></span>
                                                 </label>
                                             </div>
                                         </td>
@@ -2607,16 +2712,6 @@
                                                     <%= t('users.save_btn') %>
                                                 </button>
 
-                                                <form method="post" action="/profile/users/<%= u.id %>/password" class="users-inline-pw">
-                                                    <input type="password"
-                                                           name="new_password"
-                                                           minlength="6"
-                                                           required
-                                                           placeholder="<%= t('users.new_password_placeholder') %>"
-                                                           class="profile-input">
-                                                    <button type="submit" class="profile-btn-secondary"><%= t('users.reset_password_btn') %></button>
-                                                </form>
-
                                                 <% if (!(isSelf || isLastActiveAdmin)) { %>
                                                 <form method="post" action="/profile/users/<%= u.id %>/delete" onsubmit="return confirm('<%= t('users.confirm_delete') %>')" style="margin: 0;">
                                                     <button type="submit" class="profile-btn-danger" style="width: 100%;"><%= t('users.delete_btn') %></button>
@@ -2633,46 +2728,56 @@
 
                 <script>
                     (function () {
-                        function syncRoleCheckboxes(selectEl, restoreBox, permDeleteBox) {
-                            if (!selectEl || !restoreBox || !permDeleteBox) return;
+                        function syncRoleCheckboxes(selectEl) {
+                            if (!selectEl) return;
+                            const syncKey = selectEl.getAttribute('data-role-sync');
+                            if (!syncKey) return;
+                            const container = document.querySelector('[data-role-perms="' + syncKey + '"]');
+                            if (!container) return;
+                            const boxes = container.querySelectorAll('input[type="checkbox"][data-perm-checkbox]');
                             const isAdmin = selectEl.value === 'admin';
-                            if (isAdmin) {
-                                restoreBox.dataset.prevChecked = restoreBox.checked ? '1' : '0';
-                                permDeleteBox.dataset.prevChecked = permDeleteBox.checked ? '1' : '0';
-                                restoreBox.checked = true;
-                                permDeleteBox.checked = true;
-                            } else {
-                                if (restoreBox.dataset.prevChecked !== undefined) {
-                                    restoreBox.checked = restoreBox.dataset.prevChecked === '1';
+                            boxes.forEach(function (box) {
+                                if (isAdmin) {
+                                    if (!box.disabled && box.dataset.prevChecked === undefined) {
+                                        box.dataset.prevChecked = box.checked ? '1' : '0';
+                                    }
+                                    box.checked = true;
+                                    box.disabled = true;
+                                } else {
+                                    box.disabled = false;
+                                    if (box.dataset.prevChecked !== undefined) {
+                                        box.checked = box.dataset.prevChecked === '1';
+                                        delete box.dataset.prevChecked;
+                                    }
                                 }
-                                if (permDeleteBox.dataset.prevChecked !== undefined) {
-                                    permDeleteBox.checked = permDeleteBox.dataset.prevChecked === '1';
+                                if (box.parentElement) {
+                                    box.parentElement.classList.toggle('is-disabled', isAdmin);
                                 }
-                            }
-                            restoreBox.disabled = isAdmin;
-                            permDeleteBox.disabled = isAdmin;
-                            if (restoreBox.parentElement) restoreBox.parentElement.classList.toggle('is-disabled', isAdmin);
-                            if (permDeleteBox.parentElement) permDeleteBox.parentElement.classList.toggle('is-disabled', isAdmin);
-                        }
-
-                        const newRoleSelect = document.getElementById('new_user_role');
-                        const newRestore = document.getElementById('new_can_restore');
-                        const newPermDelete = document.getElementById('new_can_perm_delete');
-                        if (newRoleSelect) {
-                            newRoleSelect.addEventListener('change', function () {
-                                syncRoleCheckboxes(newRoleSelect, newRestore, newPermDelete);
                             });
-                            syncRoleCheckboxes(newRoleSelect, newRestore, newPermDelete);
                         }
 
-                        document.querySelectorAll('select[data-role-sync^="row-"]').forEach(function (sel) {
-                            const id = sel.getAttribute('data-role-sync').slice(4);
-                            const rBox = document.getElementById('row_' + id + '_can_restore');
-                            const dBox = document.getElementById('row_' + id + '_can_perm_delete');
+                        document.querySelectorAll('select[data-role-sync]').forEach(function (sel) {
                             sel.addEventListener('change', function () {
-                                syncRoleCheckboxes(sel, rBox, dBox);
+                                syncRoleCheckboxes(sel);
                             });
+                            syncRoleCheckboxes(sel);
                         });
+
+                        const usersSection = document.getElementById('users-section');
+                        if (usersSection) {
+                            usersSection.addEventListener('click', function (e) {
+                                const btn = e.target.closest('[data-toggle-pw-btn]');
+                                if (!btn) return;
+                                const wrapper = btn.closest('.users-pw-field');
+                                if (!wrapper) return;
+                                const input = wrapper.querySelector('input[name="password"]');
+                                if (!input) return;
+                                const reveal = input.type === 'password';
+                                input.type = reveal ? 'text' : 'password';
+                                btn.setAttribute('aria-pressed', reveal ? 'true' : 'false');
+                                btn.classList.toggle('is-revealed', reveal);
+                            });
+                        }
                     })();
                 </script>
                 <% } %>
@@ -2681,6 +2786,7 @@
         </main>
     </div>
 
+    <% if (canEditGlobalTypo) { %>
     <!-- Script to handle live rendering, preview, template switching, and saving -->
     <script>
         const sampleTrader = <%- JSON.stringify(sampleTrader) %>;
@@ -3874,5 +3980,6 @@
             renderCurrentPreview();
         });
     </script>
+    <% } %>
 </body>
 </html>

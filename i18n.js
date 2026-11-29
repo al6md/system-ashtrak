@@ -84,6 +84,8 @@ export const TRANSLATIONS = {
     'auth.forbidden_title': 'غير مصرح بالوصول',
     'auth.forbidden_restore': 'عذراً، لا تملك صلاحية استرجاع السجلات المشطوبة.',
     'auth.forbidden_permanent_delete': 'عذراً، لا تملك صلاحية الحذف النهائي للسجلات المشطوبة.',
+    'auth.forbidden_global_typography': 'عذراً، لا تملك صلاحية تعديل إعدادات الخطوط العامة للبطاقات.',
+    'auth.forbidden_card_typography': 'عذراً، لا تملك صلاحية تعديل خط هذه البطاقة.',
     'auth.forbidden_admin': 'عذراً، هذه الصفحة مخصصة لمديري النظام فقط.',
     'auth.back_to_list': 'العودة إلى القائمة',
 
@@ -91,6 +93,8 @@ export const TRANSLATIONS = {
     'role.staff': 'موظف',
     'perm.restore_deleted': 'استرجاع المشطوبين',
     'perm.permanent_delete': 'الحذف النهائي للمشطوبين',
+    'perm.edit_global_typography': 'تعديل الخط العام (استوديو البطاقة)',
+    'perm.edit_card_typography': 'تعديل خط البطاقة الفردي',
     'perm.all_included_admin': 'كامل الصلاحيات (مدير النظام)',
 
     'action.advanced_search': 'بحث متقدم',
@@ -262,6 +266,9 @@ export const TRANSLATIONS = {
     'users.err_not_found': 'المستخدم غير موجود.',
     'users.err_password_required': 'كلمة المرور مطلوبة.',
     'users.no_extra_perms': 'بدون صلاحيات إضافية للمشطوبين',
+    'users.password_col': 'كلمة المرور',
+    'users.password_hint_unrecorded': 'غير محفوظة للعرض — اكتب كلمة جديدة للحفظ',
+    'users.toggle_password_visibility': 'إظهار / إخفاء كلمة المرور',
 
     'modal.default_title': 'طباعة الهوية',
 
@@ -294,6 +301,8 @@ export const TRANSLATIONS = {
     'auth.forbidden_title': 'Access Denied',
     'auth.forbidden_restore': 'Sorry, you do not have permission to restore deleted records.',
     'auth.forbidden_permanent_delete': 'Sorry, you do not have permission to permanently delete records.',
+    'auth.forbidden_global_typography': 'Sorry, you do not have permission to edit global card font settings.',
+    'auth.forbidden_card_typography': 'Sorry, you do not have permission to edit individual card fonts.',
     'auth.forbidden_admin': 'Sorry, this area is restricted to administrators only.',
     'auth.back_to_list': 'Back to List',
 
@@ -301,6 +310,8 @@ export const TRANSLATIONS = {
     'role.staff': 'Staff',
     'perm.restore_deleted': 'Restore Deleted Records',
     'perm.permanent_delete': 'Permanently Delete Records',
+    'perm.edit_global_typography': 'Edit Global Card Fonts (Studio)',
+    'perm.edit_card_typography': 'Edit Per-Card Fonts',
     'perm.all_included_admin': 'Full Access (Administrator)',
 
     'action.advanced_search': 'Advanced Search',
@@ -472,6 +483,9 @@ export const TRANSLATIONS = {
     'users.err_not_found': 'User not found.',
     'users.err_password_required': 'Password is required.',
     'users.no_extra_perms': 'No extra deleted-section permissions',
+    'users.password_col': 'Password',
+    'users.password_hint_unrecorded': 'Not stored for display — type new password to save',
+    'users.toggle_password_visibility': 'Show / Hide Password',
 
     'modal.default_title': 'Print Trader ID Card',
 
