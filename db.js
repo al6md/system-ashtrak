@@ -2,6 +2,7 @@ import { createClient } from '@libsql/client';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ensureAuthTablesAndDefaultAdmin } from './auth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -593,6 +594,12 @@ export function initDb() {
       patchedDb = patchedDb || clearedBrokerStamps;
     } catch (err) {
       console.error('[DataPatch] Broker stamp_no cleanup failed:', err);
+    }
+
+    try {
+      await ensureAuthTablesAndDefaultAdmin(sqliteClient);
+    } catch (err) {
+      console.error('[Auth] Init failed:', err);
     }
 
     try {

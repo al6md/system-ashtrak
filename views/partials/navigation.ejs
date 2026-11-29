@@ -46,7 +46,7 @@
                 <div class="relative" style="flex-shrink: 0;" x-data="{ open: false }" @click.outside="open = false" @close.stop="open = false">
                     <div @click="open = ! open">
                         <button style="white-space: nowrap;" class="inline-flex items-center px-2 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-gray-500 bg-white hover:text-gray-700 focus:outline-none transition ease-in-out duration-150">
-                            <div><%= t('nav.site_admin') %></div>
+                            <div><%= (typeof currentUser !== 'undefined' && currentUser && currentUser.name) ? currentUser.name : t('nav.site_admin') %></div>
                             <div class="ml-1">
                                 <svg class="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
                                     <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
@@ -68,6 +68,10 @@
                         <div class="rounded-md ring-1 ring-black ring-opacity-5 py-1 bg-white">
                             <a class="block w-full px-4 py-2 text-left text-sm leading-5 text-gray-700 hover:bg-gray-100 focus:outline-none transition duration-150 ease-in-out" href="/profile"><%= t('nav.profile') %></a>
                             <a class="block w-full px-4 py-2 text-left text-sm leading-5 text-gray-700 hover:bg-gray-100 focus:outline-none transition duration-150 ease-in-out" href="/dashboard"><%= t('nav.dashboard') %></a>
+                            <div style="border-top: 1px solid #f3f4f6; margin: 0.25rem 0;"></div>
+                            <form method="POST" action="/logout" data-no-pjax onsubmit="window.cardvalClearNavCache && window.cardvalClearNavCache()" style="margin: 0;">
+                                <button type="submit" class="block w-full px-4 py-2 text-left text-sm leading-5 hover:bg-gray-100 focus:outline-none transition duration-150 ease-in-out" style="color: #dc2626; font-weight: 600; background: transparent; border: none; cursor: pointer;"><%= t('nav.logout') %></button>
+                            </form>
                         </div>
                     </div>
                 </div>
@@ -103,6 +107,11 @@
             <a class="block w-full pl-3 pr-4 py-2 border-l-4 <%= (typeof currentPath !== 'undefined' && currentPath === '/profile') ? 'border-indigo-400 text-indigo-700 bg-indigo-50' : 'border-transparent text-gray-600 hover:text-gray-800 hover:bg-gray-50 hover:border-gray-300' %> text-left text-base font-medium transition duration-150 ease-in-out" href="/profile">
                 <%= t('nav.profile') %>
             </a>
+            <form method="POST" action="/logout" data-no-pjax onsubmit="window.cardvalClearNavCache && window.cardvalClearNavCache()" style="margin: 0;">
+                <button type="submit" class="block w-full pl-3 pr-4 py-2 border-l-4 border-transparent hover:bg-gray-50 hover:border-gray-300 text-left text-base font-medium transition duration-150 ease-in-out" style="color: #dc2626; font-weight: 600; background: transparent; border-top: none; border-right: none; border-bottom: none; cursor: pointer;">
+                    <%= t('nav.logout') %>
+                </button>
+            </form>
             <div style="padding: 0.5rem 1rem; border-top: 1px solid #f3f4f6; display: flex; gap: 0.5rem; align-items: center;">
                 <% if (lang === 'ar') { %>
                     <span style="padding: 0.3rem 0.7rem; background: #1f2937; color: #ffffff; border-radius: 0.375rem; font-size: 0.8rem; font-weight: 600;"><%= t('lang.ar') %></span>

@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="<%= lang %>" dir="<%= isAr ? 'rtl' : 'ltr' %>">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><%= t('auth.login_title') %> - Cardval</title>
+
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+
+    <link rel="stylesheet" href="/build/assets/app-514d3f3f.css?v=<%= typeof appAssetRev !== 'undefined' && appAssetRev ? appAssetRev : '1' %>" />
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+        body.login-page {
+            margin: 0;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%);
+            color: #111827;
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem 1rem;
+        }
+        .login-shell {
+            width: 100%;
+            max-width: 420px;
+        }
+        .login-lang-bar {
+            display: flex;
+            justify-content: flex-end;
+            margin-bottom: 0.75rem;
+        }
+        .login-lang-switch {
+            display: inline-flex;
+            align-items: center;
+            border: 1px solid #d1d5db;
+            border-radius: 0.375rem;
+            overflow: hidden;
+            font-size: 0.75rem;
+            font-weight: 600;
+            background: #ffffff;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+        }
+        .login-lang-active {
+            display: inline-block;
+            padding: 0.35rem 0.65rem;
+            background: #1f2937;
+            color: #ffffff;
+            white-space: nowrap;
+        }
+        .login-lang-link {
+            display: inline-block;
+            padding: 0.35rem 0.65rem;
+            color: #374151;
+            text-decoration: none;
+            white-space: nowrap;
+            transition: background-color 0.15s ease;
+        }
+        .login-lang-link:hover {
+            background-color: #f3f4f6;
+        }
+        .login-card {
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 4px 10px -4px rgba(0, 0, 0, 0.04);
+            padding: 2rem 1.75rem;
+        }
+        .login-brand {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            margin-bottom: 1.5rem;
+        }
+        .login-logo {
+            width: 68px;
+            height: 68px;
+            object-fit: contain;
+            margin-bottom: 0.75rem;
+        }
+        .login-title {
+            margin: 0;
+            font-size: 1.375rem;
+            font-weight: 700;
+            color: #111827;
+            line-height: 1.3;
+        }
+        .login-subtitle {
+            margin: 0.35rem 0 0;
+            font-size: 0.84rem;
+            color: #6b7280;
+            line-height: 1.45;
+        }
+        .login-alert {
+            padding: 0.75rem 0.9rem;
+            border-radius: 0.5rem;
+            font-size: 0.875rem;
+            font-weight: 500;
+            line-height: 1.45;
+            margin-bottom: 1rem;
+        }
+        .login-alert-error {
+            background-color: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #991b1b;
+        }
+        .login-alert-info {
+            background-color: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            color: #065f46;
+        }
+        .login-field {
+            margin-bottom: 1rem;
+        }
+        .login-label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #374151;
+            margin-bottom: 0.4rem;
+        }
+        .login-input {
+            width: 100%;
+            padding: 0.625rem 0.8rem;
+            font-size: 0.95rem;
+            line-height: 1.4;
+            color: #111827;
+            background-color: #ffffff;
+            border: 1px solid #d1d5db;
+            border-radius: 0.5rem;
+            outline: none;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .login-input:focus {
+            border-color: #4f46e5;
+            box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+        }
+        .login-remember-row {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 1.25rem;
+        }
+        .login-checkbox {
+            width: 1rem;
+            height: 1rem;
+            accent-color: #4f46e5;
+            cursor: pointer;
+            margin: 0;
+        }
+        .login-remember-label {
+            font-size: 0.85rem;
+            color: #4b5563;
+            cursor: pointer;
+            user-select: none;
+        }
+        .login-submit {
+            width: 100%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0.7rem 1rem;
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: #ffffff;
+            background-color: #1f2937;
+            border: none;
+            border-radius: 0.5rem;
+            cursor: pointer;
+            transition: background-color 0.15s ease, transform 0.05s ease;
+        }
+        .login-submit:hover {
+            background-color: #111827;
+        }
+        .login-submit:active {
+            transform: translateY(1px);
+        }
+        .login-submit:focus-visible {
+            outline: 2px solid #4f46e5;
+            outline-offset: 2px;
+        }
+        @media (max-width: 480px) {
+            .login-card {
+                padding: 1.5rem 1.25rem;
+            }
+        }
+    </style>
+</head>
+<body class="login-page">
+    <div class="login-shell" dir="<%= isAr ? 'rtl' : 'ltr' %>">
+        <div class="login-lang-bar">
+            <div class="login-lang-switch" aria-label="Language">
+                <% if (lang === 'ar') { %>
+                    <span class="login-lang-active"><%= t('lang.ar') %></span>
+                    <a href="/language/en?redirect=/login" class="login-lang-link"><%= t('lang.en') %></a>
+                <% } else { %>
+                    <a href="/language/ar?redirect=/login" class="login-lang-link"><%= t('lang.ar') %></a>
+                    <span class="login-lang-active"><%= t('lang.en') %></span>
+                <% } %>
+            </div>
+        </div>
+
+        <div class="login-card" dir="<%= isAr ? 'rtl' : 'ltr' %>">
+            <div class="login-brand">
+                <img src="/images/chamber-logo.png"
+                     alt="Cardval"
+                     class="login-logo"
+                     onerror="this.onerror=null;this.src='/favicon-32x32.png'">
+                <h1 class="login-title"><%= t('auth.login_title') %></h1>
+                <p class="login-subtitle"><%= t('auth.login_subtitle') %></p>
+            </div>
+
+            <% if (typeof error !== 'undefined' && error) { %>
+                <div class="login-alert login-alert-error" role="alert">
+                    <%= error %>
+                </div>
+            <% } %>
+
+            <% if (typeof info !== 'undefined' && info) { %>
+                <div class="login-alert login-alert-info" role="status">
+                    <%= info %>
+                </div>
+            <% } %>
+
+            <form method="POST" action="/login" dir="<%= isAr ? 'rtl' : 'ltr' %>">
+                <input type="hidden" name="redirect" value="<%= typeof redirectTo !== 'undefined' && redirectTo ? redirectTo : '' %>">
+
+                <div class="login-field">
+                    <label class="login-label" for="identifier"><%= t('auth.identifier_label') %></label>
+                    <input id="identifier"
+                           name="identifier"
+                           type="text"
+                           class="login-input"
+                           value="<%= typeof identifier !== 'undefined' && identifier ? identifier : '' %>"
+                           placeholder="<%= t('auth.identifier_placeholder') %>"
+                           autocomplete="username"
+                           required
+                           autofocus>
+                </div>
+
+                <div class="login-field">
+                    <label class="login-label" for="password"><%= t('auth.password_label') %></label>
+                    <input id="password"
+                           name="password"
+                           type="password"
+                           class="login-input"
+                           autocomplete="current-password"
+                           required>
+                </div>
+
+                <div class="login-remember-row">
+                    <input id="remember"
+                           name="remember"
+                           type="checkbox"
+                           value="1"
+                           class="login-checkbox">
+                    <label class="login-remember-label" for="remember"><%= t('auth.remember_me') %></label>
+                </div>
+
+                <button type="submit" class="login-submit"><%= t('auth.sign_in') %></button>
+            </form>
+        </div>
+    </div>
+</body>
+</html>

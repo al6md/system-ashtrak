@@ -20,6 +20,27 @@ import {
   getCsvHeaders,
   sanitizeRedirectPath,
 } from './i18n.js';
+import {
+  verifyPassword,
+  hashPassword,
+  normalizeUsername,
+  normalizeEmail,
+  isValidUsername,
+  isValidEmail,
+  sanitizeUser,
+  formatUtcTimestamp,
+  getSessionTokenFromRequest,
+  isSecureRequest,
+  buildSessionCookieHeader,
+  buildClearSessionCookieHeader,
+  createSession,
+  deleteSessionByToken,
+  deleteAllUserSessions,
+  checkLoginRateLimit,
+  recordFailedLogin,
+  clearLoginFailures,
+  createAuthMiddlewares,
+} from './auth.js';
 
 const gzipAsync = promisify(zlib.gzip);
 const brotliCompressAsync = promisify(zlib.brotliCompress);
@@ -38,6 +59,9 @@ const APP_ASSET_REV = (() => {
     path.join(__dirname, 'public', 'js', 'fastNav.js'),
     path.join(__dirname, 'public', 'css', 'cardModal.css'),
     path.join(__dirname, 'views', 'partials', 'card_modal.ejs'),
+    path.join(__dirname, 'views', 'partials', 'navigation.ejs'),
+    path.join(__dirname, 'views', 'partials', 'row_actions.ejs'),
+    path.join(__dirname, 'views', 'partials', 'deleted_edit_banner.ejs'),
     path.join(__dirname, 'views', 'cards', 'print.ejs'),
   ];
   for (const p of assetPaths) {
@@ -834,19 +858,33 @@ async function getDashboardStats() {
 }
 
 // ==========================================
+// Authentication & Authorization Middlewares
+// ==========================================
+const {
+  attachSessionUser,
+  requireAuth,
+  verifySameOriginMutation,
+  requireAdmin,
+  requirePermission,
+} = createAuthMiddlewares({
+  db,
+  wantsJsonRequest,
+  sanitizeRedirectPath,
+  escapeHtml,
+});
+
+// Runs after dbReady, i18n, body parsers, and _method override
+app.use(attachSessionUser);
+
+// ==========================================
 // Cardval Original Web Routes
 // ==========================================
 
-// Root redirect
-app.get('/', (req, res) => {
-  res.redirect('/traders');
-});
-
-// Language Switcher Routes (Cookie persisted, same-origin redirect safe)
+// Language Switcher Routes (Cookie persisted, same-origin redirect safe, available logged-in & logged-out)
 function handleLanguageSwitch(req, res) {
   const rawLang = String(req.params.lang || '').trim().toLowerCase();
   const targetLang = isValidLang(rawLang) ? rawLang : 'ar';
-  res.setHeader(
+  res.append(
     'Set-Cookie',
     `${LANG_COOKIE_NAME}=${targetLang}; Path=/; Max-Age=31536000; SameSite=Lax`
   );
@@ -859,6 +897,122 @@ app.get('/language/:lang', handleLanguageSwitch);
 app.get('/traders/language/:lang', handleLanguageSwitch);
 app.get('/brokers/language/:lang', handleLanguageSwitch);
 app.get('/companies/language/:lang', handleLanguageSwitch);
+
+// Public Auth Routes (Registered before requireAuth)
+app.get('/login', (req, res) => {
+  if (req.user) {
+    let target = sanitizeRedirectPath(req.query.redirect, req.headers.host || '', '/traders');
+    if (target === '/login' || target.startsWith('/login?')) {
+      target = '/traders';
+    }
+    return res.redirect(target);
+  }
+
+  res.setHeader('Cache-Control', 'private, no-store');
+  let redirectTo = sanitizeRedirectPath(req.query.redirect, req.headers.host || '', '');
+  if (redirectTo === '/login' || redirectTo.startsWith('/login?')) {
+    redirectTo = '';
+  }
+
+  return res.render('auth/login', {
+    redirectTo,
+    identifier: '',
+    error: null,
+    info: req.query.logged_out ? res.locals.t('auth.logged_out') : null,
+  });
+});
+
+app.post('/login', async (req, res) => {
+  const t = res.locals.t;
+  const identifier = String(req.body?.identifier || '').trim();
+  const normId = identifier.toLowerCase();
+  const password = String(req.body?.password || '');
+  let redirectTo = sanitizeRedirectPath(req.body?.redirect, req.headers.host || '', '');
+  if (redirectTo === '/login' || redirectTo.startsWith('/login?')) {
+    redirectTo = '';
+  }
+
+  try {
+    const rate = checkLoginRateLimit(req.ip);
+    if (!rate.allowed) {
+      res.setHeader('Cache-Control', 'private, no-store');
+      return res.status(429).render('auth/login', {
+        redirectTo,
+        identifier,
+        error: t('auth.rate_limited'),
+        info: null,
+      });
+    }
+
+    const row = normId
+      ? await db.get(
+          'SELECT * FROM users WHERE LOWER(username) = ? OR (email IS NOT NULL AND LOWER(email) = ?) LIMIT 1',
+          normId,
+          normId
+        )
+      : null;
+
+    if (!row || !(await verifyPassword(password, row.password_hash))) {
+      recordFailedLogin(req.ip);
+      res.setHeader('Cache-Control', 'private, no-store');
+      return res.status(401).render('auth/login', {
+        redirectTo,
+        identifier,
+        error: t('auth.invalid_credentials'),
+        info: null,
+      });
+    }
+
+    if (Number(row.is_active) !== 1) {
+      recordFailedLogin(req.ip);
+      res.setHeader('Cache-Control', 'private, no-store');
+      return res.status(403).render('auth/login', {
+        redirectTo,
+        identifier,
+        error: t('auth.account_disabled'),
+        info: null,
+      });
+    }
+
+    clearLoginFailures(req.ip);
+    const remember = req.body?.remember === '1' || req.body?.remember === 'on';
+    const session = await createSession(db, row.id, { remember });
+    res.append(
+      'Set-Cookie',
+      buildSessionCookieHeader(session.token, {
+        maxAgeSec: session.maxAgeSec,
+        secure: isSecureRequest(req),
+      })
+    );
+    return res.redirect(redirectTo || '/traders');
+  } catch (err) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.status(500).render('auth/login', {
+      redirectTo,
+      identifier,
+      error: escapeHtml(err.message || 'Login error'),
+      info: null,
+    });
+  }
+});
+
+app.post('/logout', async (req, res) => {
+  try {
+    await deleteSessionByToken(db, getSessionTokenFromRequest(req));
+  } catch (_) {}
+  res.append('Set-Cookie', buildClearSessionCookieHeader({ secure: isSecureRequest(req) }));
+  return res.redirect('/login?logged_out=1');
+});
+
+// Enforce Authentication & Same-Origin Mutations on all internal routes
+// (isPublicPath keeps /traders/validate/:uuid, /uploads/:filename, and language routes public)
+app.use(requireAuth);
+app.use(verifySameOriginMutation);
+
+// Root redirect
+app.get('/', (req, res) => {
+  res.redirect('/traders');
+});
 
 // Dashboard (Single SQL Covering Query + In-Memory Cache, properly excluding deleted rows)
 app.get('/dashboard', async (req, res) => {
@@ -1333,7 +1487,7 @@ app.post('/traders/:uuid', upload.single('person_pic'), handleUpdateOrDeleteTrad
 app.put('/traders/:uuid', upload.single('person_pic'), handleUpdateOrDeleteTrader);
 
 // Restore Soft-Deleted Trader / Broker / Company
-app.post(['/traders/:uuid/restore', '/companies/:uuid/restore'], async (req, res) => {
+app.post(['/traders/:uuid/restore', '/companies/:uuid/restore'], requirePermission('restore_deleted'), async (req, res) => {
   try {
     await executeRestore(req, res);
   } catch (err) {
@@ -1356,8 +1510,8 @@ async function handlePermanentDeleteRoute(req, res) {
   }
 }
 
-app.post(['/traders/:uuid/permanent-delete', '/companies/:uuid/permanent-delete'], handlePermanentDeleteRoute);
-app.delete(['/traders/:uuid/permanent-delete', '/companies/:uuid/permanent-delete'], handlePermanentDeleteRoute);
+app.post(['/traders/:uuid/permanent-delete', '/companies/:uuid/permanent-delete'], requirePermission('permanent_delete'), handlePermanentDeleteRoute);
+app.delete(['/traders/:uuid/permanent-delete', '/companies/:uuid/permanent-delete'], requirePermission('permanent_delete'), handlePermanentDeleteRoute);
 
 // Immediately Delete Trader / Broker / Company Photo
 async function handleDeleteMemberPhoto(req, res) {
@@ -1858,10 +2012,65 @@ app.get('/profile', async (req, res) => {
       profileSamplesCache = { sampleTrader, sampleCompany, sampleBroker, expiresAt: now + SETTINGS_TTL_MS };
     }
 
-    res.setHeader('Cache-Control', 'private, no-cache');
+    const t = res.locals.t || createTranslator(req.lang || 'ar');
+    const isAdmin = Boolean(res.locals.permissions?.isAdmin);
+    let usersList = [];
+    let activeAdminCount = 0;
+
+    if (isAdmin) {
+      const rawUsers = await db.all(
+        "SELECT * FROM users ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, id ASC"
+      );
+      usersList = rawUsers.map(sanitizeUser);
+      activeAdminCount = usersList.filter((u) => u.role === 'admin' && u.is_active).length;
+    }
+
+    const PROFILE_ERROR_KEY_MAP = {
+      err_name_required: 'profile.err_name_required',
+      err_username_invalid: 'profile.err_username_invalid',
+      err_username_taken: 'profile.err_username_taken',
+      err_email_invalid: 'profile.err_email_invalid',
+      err_email_taken: 'profile.err_email_taken',
+      err_current_password_wrong: 'profile.err_current_password_wrong',
+      err_password_short: 'profile.err_password_short',
+      err_password_mismatch: 'profile.err_password_mismatch',
+      err_password_required: 'users.err_password_required',
+      err_cannot_delete_self: 'users.err_cannot_delete_self',
+      err_cannot_disable_self: 'users.err_cannot_disable_self',
+      err_last_admin: 'users.err_last_admin',
+      err_not_found: 'users.err_not_found',
+    };
+
+    const savedParam = String(req.query.saved || '');
+    const userSavedParam = String(req.query.user_saved || '');
+    const errParam = String(req.query.err || '');
+
+    let profileSuccessMsg = null;
+    if (savedParam === '1') {
+      profileSuccessMsg = t('status.saved_success');
+    } else if (savedParam === 'account') {
+      profileSuccessMsg = t('profile.account_saved');
+    } else if (savedParam === 'password') {
+      profileSuccessMsg = t('profile.password_saved');
+    } else if (userSavedParam === 'created') {
+      profileSuccessMsg = t('users.created_success');
+    } else if (userSavedParam === 'updated') {
+      profileSuccessMsg = t('users.updated_success');
+    } else if (userSavedParam === 'password') {
+      profileSuccessMsg = t('users.password_reset_success');
+    } else if (userSavedParam === 'deleted') {
+      profileSuccessMsg = t('users.deleted_success');
+    }
+
+    const mappedErrKey = PROFILE_ERROR_KEY_MAP[errParam] || null;
+    const profileErrorMsg = mappedErrKey ? t(mappedErrKey) : null;
+
+    res.setHeader('Cache-Control', 'private, no-store');
     res.render('profile/index', {
       currentPath: '/profile',
-      user: { name: 'Site Admin', email: 'admin@k-coc.org' },
+      user: req.user,
+      usersList,
+      activeAdminCount,
       settings,
       companySettings,
       companyBmSettings,
@@ -1869,16 +2078,375 @@ app.get('/profile', async (req, res) => {
       sampleTrader,
       sampleCompany,
       sampleBroker,
-      successMsg: req.query.saved ? 'تم حفظ إعدادات الخطوط والتصميم بنجاح!' : null,
+      profileSuccessMsg,
+      profileErrorMsg,
     });
   } catch (err) {
     res.status(500).send('Error loading profile: ' + escapeHtml(err.message));
   }
 });
 
-// Profile Update (Mock)
-app.patch('/profile', (req, res) => {
-  res.redirect('/profile?saved=1');
+function parseBoolCheckbox(val) {
+  return val === '1' || val === 'on' || val === 'true' || val === true;
+}
+
+function mapUniqueConstraintError(err) {
+  const msg = String(err?.message || '');
+  if (/users\.email/i.test(msg)) return 'err_email_taken';
+  if (/users\.username/i.test(msg)) return 'err_username_taken';
+  return 'err_username_taken';
+}
+
+// Update Own Account Info
+async function handleUpdateOwnProfile(req, res) {
+  try {
+    const name = String(req.body?.name || '').trim();
+    const rawUsername = String(req.body?.username || '').trim();
+    const rawEmail = String(req.body?.email || '').trim();
+
+    if (!name) {
+      return res.redirect('/profile?err=err_name_required#account-section');
+    }
+    if (!isValidUsername(rawUsername)) {
+      return res.redirect('/profile?err=err_username_invalid#account-section');
+    }
+    if (!isValidEmail(rawEmail)) {
+      return res.redirect('/profile?err=err_email_invalid#account-section');
+    }
+
+    const username = normalizeUsername(rawUsername);
+    const email = normalizeEmail(rawEmail);
+
+    const dupUser = await db.get(
+      'SELECT id FROM users WHERE LOWER(username) = ? AND id != ? LIMIT 1',
+      username,
+      req.user.id
+    );
+    if (dupUser) {
+      return res.redirect('/profile?err=err_username_taken#account-section');
+    }
+
+    if (email !== null) {
+      const dupEmail = await db.get(
+        'SELECT id FROM users WHERE LOWER(email) = ? AND id != ? LIMIT 1',
+        email,
+        req.user.id
+      );
+      if (dupEmail) {
+        return res.redirect('/profile?err=err_email_taken#account-section');
+      }
+    }
+
+    const now = formatUtcTimestamp();
+    try {
+      await db.run(
+        'UPDATE users SET name = ?, username = ?, email = ?, updated_at = ? WHERE id = ?',
+        name,
+        username,
+        email,
+        now,
+        req.user.id
+      );
+    } catch (err) {
+      if (/UNIQUE/i.test(String(err?.message || ''))) {
+        return res.redirect(`/profile?err=${mapUniqueConstraintError(err)}#account-section`);
+      }
+      throw err;
+    }
+
+    return res.redirect('/profile?saved=account#account-section');
+  } catch (err) {
+    return res.status(500).send('Error updating profile: ' + escapeHtml(err.message));
+  }
+}
+
+app.patch('/profile', handleUpdateOwnProfile);
+app.post('/profile', handleUpdateOwnProfile);
+
+// Update Own Password
+app.post('/profile/password', async (req, res) => {
+  try {
+    const currentPassword = String(req.body?.current_password || '');
+    const newPassword = String(req.body?.new_password || '');
+    const confirmPassword = String(req.body?.confirm_password || '');
+
+    const dbUser = await db.get('SELECT id, password_hash FROM users WHERE id = ? LIMIT 1', req.user.id);
+    if (!dbUser || !(await verifyPassword(currentPassword, dbUser.password_hash))) {
+      return res.redirect('/profile?err=err_current_password_wrong#password-section');
+    }
+
+    if (newPassword.length < 6) {
+      return res.redirect('/profile?err=err_password_short#password-section');
+    }
+    if (newPassword !== confirmPassword) {
+      return res.redirect('/profile?err=err_password_mismatch#password-section');
+    }
+
+    const newHash = await hashPassword(newPassword);
+    const now = formatUtcTimestamp();
+    await db.run(
+      'UPDATE users SET password_hash = ?, is_default_password = 0, updated_at = ? WHERE id = ?',
+      newHash,
+      now,
+      req.user.id
+    );
+    await deleteAllUserSessions(db, req.user.id, req.sessionTokenHash);
+
+    return res.redirect('/profile?saved=password#password-section');
+  } catch (err) {
+    return res.status(500).send('Error updating password: ' + escapeHtml(err.message));
+  }
+});
+
+// Admin-Only User Management Routes
+app.post('/profile/users', requireAdmin, async (req, res) => {
+  try {
+    const name = String(req.body?.name || '').trim();
+    const rawUsername = String(req.body?.username || '').trim();
+    const rawEmail = String(req.body?.email || '').trim();
+    const password = String(req.body?.password || '');
+    const role = req.body?.role === 'admin' ? 'admin' : 'staff';
+
+    if (!name) {
+      return res.redirect('/profile?err=err_name_required#users-section');
+    }
+    if (!isValidUsername(rawUsername)) {
+      return res.redirect('/profile?err=err_username_invalid#users-section');
+    }
+    if (!isValidEmail(rawEmail)) {
+      return res.redirect('/profile?err=err_email_invalid#users-section');
+    }
+    if (!password) {
+      return res.redirect('/profile?err=err_password_required#users-section');
+    }
+    if (password.length < 6) {
+      return res.redirect('/profile?err=err_password_short#users-section');
+    }
+
+    const username = normalizeUsername(rawUsername);
+    const email = normalizeEmail(rawEmail);
+
+    const dupUser = await db.get('SELECT id FROM users WHERE LOWER(username) = ? LIMIT 1', username);
+    if (dupUser) {
+      return res.redirect('/profile?err=err_username_taken#users-section');
+    }
+    if (email !== null) {
+      const dupEmail = await db.get('SELECT id FROM users WHERE LOWER(email) = ? LIMIT 1', email);
+      if (dupEmail) {
+        return res.redirect('/profile?err=err_email_taken#users-section');
+      }
+    }
+
+    const canRestore = role === 'admin' ? 1 : (parseBoolCheckbox(req.body?.can_restore_deleted) ? 1 : 0);
+    const canPermanentDelete = role === 'admin' ? 1 : (parseBoolCheckbox(req.body?.can_permanent_delete) ? 1 : 0);
+    const passwordHash = await hashPassword(password);
+    const now = formatUtcTimestamp();
+
+    try {
+      await db.run(
+        `INSERT INTO users (
+          username, email, name, password_hash, role,
+          can_restore_deleted, can_permanent_delete, is_active,
+          is_default_password, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
+        username,
+        email,
+        name,
+        passwordHash,
+        role,
+        canRestore,
+        canPermanentDelete,
+        now,
+        now
+      );
+    } catch (err) {
+      if (/UNIQUE/i.test(String(err?.message || ''))) {
+        return res.redirect(`/profile?err=${mapUniqueConstraintError(err)}#users-section`);
+      }
+      throw err;
+    }
+
+    return res.redirect('/profile?user_saved=created#users-section');
+  } catch (err) {
+    return res.status(500).send('Error creating user: ' + escapeHtml(err.message));
+  }
+});
+
+app.post('/profile/users/:id/update', requireAdmin, async (req, res) => {
+  try {
+    const targetId = Number.parseInt(req.params.id, 10);
+    if (!Number.isFinite(targetId) || targetId <= 0) {
+      return res.redirect('/profile?err=err_not_found#users-section');
+    }
+
+    const targetUser = await db.get('SELECT * FROM users WHERE id = ? LIMIT 1', targetId);
+    if (!targetUser) {
+      return res.redirect('/profile?err=err_not_found#users-section');
+    }
+
+    const name = String(req.body?.name || '').trim();
+    const rawUsername = String(req.body?.username || '').trim();
+    const rawEmail = String(req.body?.email || '').trim();
+
+    if (!name) {
+      return res.redirect('/profile?err=err_name_required#users-section');
+    }
+    if (!isValidUsername(rawUsername)) {
+      return res.redirect('/profile?err=err_username_invalid#users-section');
+    }
+    if (!isValidEmail(rawEmail)) {
+      return res.redirect('/profile?err=err_email_invalid#users-section');
+    }
+
+    const username = normalizeUsername(rawUsername);
+    const email = normalizeEmail(rawEmail);
+
+    const dupUser = await db.get(
+      'SELECT id FROM users WHERE LOWER(username) = ? AND id != ? LIMIT 1',
+      username,
+      targetId
+    );
+    if (dupUser) {
+      return res.redirect('/profile?err=err_username_taken#users-section');
+    }
+    if (email !== null) {
+      const dupEmail = await db.get(
+        'SELECT id FROM users WHERE LOWER(email) = ? AND id != ? LIMIT 1',
+        email,
+        targetId
+      );
+      if (dupEmail) {
+        return res.redirect('/profile?err=err_email_taken#users-section');
+      }
+    }
+
+    const nextRole = req.body?.role === 'admin' ? 'admin' : 'staff';
+    const nextIsActive = parseBoolCheckbox(req.body?.is_active) ? 1 : 0;
+
+    if (targetId === req.user.id && (!nextIsActive || nextRole !== 'admin')) {
+      return res.redirect('/profile?err=err_cannot_disable_self#users-section');
+    }
+
+    if (
+      targetUser.role === 'admin' &&
+      Number(targetUser.is_active) === 1 &&
+      (nextRole !== 'admin' || nextIsActive !== 1)
+    ) {
+      const otherAdmins = await db.get(
+        "SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin' AND is_active = 1 AND id != ?",
+        targetId
+      );
+      if (Number(otherAdmins?.cnt || 0) <= 0) {
+        return res.redirect('/profile?err=err_last_admin#users-section');
+      }
+    }
+
+    const nextCanRestore = nextRole === 'admin' ? 1 : (parseBoolCheckbox(req.body?.can_restore_deleted) ? 1 : 0);
+    const nextCanPermDelete = nextRole === 'admin' ? 1 : (parseBoolCheckbox(req.body?.can_permanent_delete) ? 1 : 0);
+    const now = formatUtcTimestamp();
+
+    try {
+      await db.run(
+        `UPDATE users
+         SET name = ?, username = ?, email = ?, role = ?, is_active = ?,
+             can_restore_deleted = ?, can_permanent_delete = ?, updated_at = ?
+         WHERE id = ?`,
+        name,
+        username,
+        email,
+        nextRole,
+        nextIsActive,
+        nextCanRestore,
+        nextCanPermDelete,
+        now,
+        targetId
+      );
+    } catch (err) {
+      if (/UNIQUE/i.test(String(err?.message || ''))) {
+        return res.redirect(`/profile?err=${mapUniqueConstraintError(err)}#users-section`);
+      }
+      throw err;
+    }
+
+    if (!nextIsActive) {
+      await deleteAllUserSessions(db, targetId);
+    }
+
+    return res.redirect('/profile?user_saved=updated#users-section');
+  } catch (err) {
+    return res.status(500).send('Error updating user: ' + escapeHtml(err.message));
+  }
+});
+
+app.post('/profile/users/:id/password', requireAdmin, async (req, res) => {
+  try {
+    const targetId = Number.parseInt(req.params.id, 10);
+    if (!Number.isFinite(targetId) || targetId <= 0) {
+      return res.redirect('/profile?err=err_not_found#users-section');
+    }
+
+    const targetUser = await db.get('SELECT id FROM users WHERE id = ? LIMIT 1', targetId);
+    if (!targetUser) {
+      return res.redirect('/profile?err=err_not_found#users-section');
+    }
+
+    const newPassword = String(req.body?.new_password || '');
+    if (!newPassword) {
+      return res.redirect('/profile?err=err_password_required#users-section');
+    }
+    if (newPassword.length < 6) {
+      return res.redirect('/profile?err=err_password_short#users-section');
+    }
+
+    const newHash = await hashPassword(newPassword);
+    const now = formatUtcTimestamp();
+    await db.run(
+      'UPDATE users SET password_hash = ?, is_default_password = 0, updated_at = ? WHERE id = ?',
+      newHash,
+      now,
+      targetId
+    );
+    await deleteAllUserSessions(db, targetId, targetId === req.user.id ? req.sessionTokenHash : null);
+
+    return res.redirect('/profile?user_saved=password#users-section');
+  } catch (err) {
+    return res.status(500).send('Error resetting password: ' + escapeHtml(err.message));
+  }
+});
+
+app.post('/profile/users/:id/delete', requireAdmin, async (req, res) => {
+  try {
+    const targetId = Number.parseInt(req.params.id, 10);
+    if (!Number.isFinite(targetId) || targetId <= 0) {
+      return res.redirect('/profile?err=err_not_found#users-section');
+    }
+
+    if (targetId === req.user.id) {
+      return res.redirect('/profile?err=err_cannot_delete_self#users-section');
+    }
+
+    const targetUser = await db.get('SELECT id, role, is_active FROM users WHERE id = ? LIMIT 1', targetId);
+    if (!targetUser) {
+      return res.redirect('/profile?err=err_not_found#users-section');
+    }
+
+    if (targetUser.role === 'admin' && Number(targetUser.is_active) === 1) {
+      const otherAdmins = await db.get(
+        "SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin' AND is_active = 1 AND id != ?",
+        targetId
+      );
+      if (Number(otherAdmins?.cnt || 0) <= 0) {
+        return res.redirect('/profile?err=err_last_admin#users-section');
+      }
+    }
+
+    await deleteAllUserSessions(db, targetId);
+    await db.run('DELETE FROM users WHERE id = ?', targetId);
+
+    return res.redirect('/profile?user_saved=deleted#users-section');
+  } catch (err) {
+    return res.status(500).send('Error deleting user: ' + escapeHtml(err.message));
+  }
 });
 
 // Get Card Typography Settings API (Cached)

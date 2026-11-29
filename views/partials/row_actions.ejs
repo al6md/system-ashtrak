@@ -1,4 +1,9 @@
-<% const isDeleted = Boolean(row && row.deleted_at && String(row.deleted_at).trim() !== ''); %>
+<%
+  const isDeleted = Boolean(row && row.deleted_at && String(row.deleted_at).trim() !== '');
+  const _perms = (typeof permissions !== 'undefined' && permissions) ? permissions : {};
+  const canRestore = Boolean(_perms.canRestoreDeleted);
+  const canPermanentDelete = Boolean(_perms.canPermanentDelete);
+%>
 <div class="flex items-center space-x-1">
     <!-- Quick Print Button -->
     <button type="button"
@@ -10,7 +15,7 @@
         </svg>
     </button>
 
-    <% if (isDeleted) { %>
+    <% if (isDeleted && canRestore) { %>
     <!-- Quick Restore Button -->
     <form method="POST" action="<%= restoreAction %>" data-restore-form onsubmit="return confirm('<%= confirmRestore %>')" style="display: inline;">
         <button type="submit"
@@ -19,7 +24,9 @@
             ↺ <%= t('action.restore') %>
         </button>
     </form>
+    <% } %>
 
+    <% if (isDeleted && canPermanentDelete) { %>
     <!-- Quick Permanent Delete Button (Deleted records only) -->
     <form method="POST" action="<%= permanentDeleteAction %>" data-permanent-delete-form onsubmit="return confirm('<%= confirmPermanentDelete %>')" style="display: inline;">
         <button type="submit"
@@ -57,12 +64,16 @@
                 </button>
                 <a class="block w-full px-4 py-2 text-left text-sm leading-5 text-gray-700 hover:bg-gray-100 focus:outline-none transition duration-150 ease-in-out" href="<%= editHref %>"><%= t('action.edit') %></a>
                 <% if (isDeleted) { %>
+                    <% if (canRestore) { %>
                 <form method="POST" action="<%= restoreAction %>" data-restore-form onsubmit="return confirm('<%= confirmRestore %>')">
                     <button type="submit" class="block w-full px-4 py-2 text-left text-sm leading-5 font-semibold hover:bg-gray-100 focus:outline-none transition duration-150 ease-in-out" style="color: #059669;"><%= t('action.restore') %></button>
                 </form>
+                    <% } %>
+                    <% if (canPermanentDelete) { %>
                 <form method="POST" action="<%= permanentDeleteAction %>" data-permanent-delete-form onsubmit="return confirm('<%= confirmPermanentDelete %>')">
                     <button type="submit" class="block w-full px-4 py-2 text-left text-sm leading-5 font-semibold text-red-600 hover:bg-gray-100 focus:outline-none transition duration-150 ease-in-out"><%= t('action.permanent_delete') %></button>
                 </form>
+                    <% } %>
                 <% } else { %>
                 <form method="POST" action="<%= deleteAction %>" onsubmit="return confirm('<%= confirmDelete %>')">
                     <input type="hidden" name="_method" value="delete">

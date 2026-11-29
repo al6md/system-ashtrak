@@ -19,9 +19,59 @@
     let progressShowTimer = null;
     let progressHideTimer = null;
     let progressBarEl = null;
+    let actionToastTimer = null;
     let cardModalCssPromise = null;
     let cardModalJsPromise = null;
     const initialAssetRev = document.getElementById('printModal')?.dataset?.assetRev || '';
+
+    function showActionToast(message, isError = true) {
+        if (!document.body || !message) return;
+        clearTimeout(actionToastTimer);
+
+        let toast = document.getElementById('cardval-action-toast');
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'cardval-action-toast';
+            toast.setAttribute('role', 'alert');
+            document.body.appendChild(toast);
+        }
+
+        const bg = isError ? '#fef2f2' : '#ecfdf5';
+        const border = isError ? '#fca5a5' : '#6ee7b7';
+        const color = isError ? '#991b1b' : '#065f46';
+        toast.style.cssText = [
+            'position: fixed',
+            'top: 1rem',
+            'left: 50%',
+            'transform: translateX(-50%)',
+            'z-index: 100000',
+            'max-width: min(92vw, 32rem)',
+            'padding: 0.75rem 1.1rem',
+            'border-radius: 0.5rem',
+            `background-color: ${bg}`,
+            `border: 1px solid ${border}`,
+            `color: ${color}`,
+            'font-size: 0.875rem',
+            'font-weight: 600',
+            'line-height: 1.4',
+            'box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15)',
+            'text-align: center',
+            'opacity: 1',
+            'transition: opacity 180ms ease'
+        ].join('; ');
+        toast.textContent = String(message);
+        toast.style.display = 'block';
+
+        actionToastTimer = setTimeout(() => {
+            if (!toast) return;
+            toast.style.opacity = '0';
+            setTimeout(() => {
+                if (toast && toast.style.opacity === '0') {
+                    toast.style.display = 'none';
+                }
+            }, 200);
+        }, 4500);
+    }
 
     function isAssetRevStale(remoteRev) {
         return Boolean(initialAssetRev && remoteRev && remoteRev !== initialAssetRev);
@@ -155,6 +205,10 @@
 
         const pathname = urlObj.pathname || '';
         if (
+            pathname === '/login' ||
+            pathname.startsWith('/login/') ||
+            pathname === '/logout' ||
+            pathname.startsWith('/logout/') ||
             pathname.startsWith('/profile') ||
             pathname.startsWith('/traders/validate/') ||
             pathname.startsWith('/uploads/') ||
@@ -263,6 +317,13 @@
                 throw err;
             }
 
+            if (res.status === 401 || finalUrlObj.pathname === '/login' || finalUrlObj.pathname.startsWith('/login/')) {
+                pageCache.clear();
+                const err = new Error('Authentication required');
+                err.fallbackUrl = finalUrlObj.href;
+                throw err;
+            }
+
             if (!res.ok || !contentType.includes('text/html') || !isPjaxEligibleUrl(finalUrlObj)) {
                 const err = new Error('PJAX fallback');
                 err.fallbackUrl = finalUrlObj.href;
@@ -310,6 +371,10 @@
 
         const pathname = urlObj.pathname || '';
         if (
+            pathname === '/login' ||
+            pathname.startsWith('/login/') ||
+            pathname === '/logout' ||
+            pathname.startsWith('/logout/') ||
             pathname.includes('export/csv') ||
             (urlObj.search && urlObj.search.includes('export/csv')) ||
             pathname.startsWith('/traders/validate/') ||
@@ -597,6 +662,20 @@
                     credentials: 'same-origin'
                 });
                 const data = await res.json().catch(() => null);
+                if (res.status === 401) {
+                    pageCache.clear();
+                    window.location.assign((data && data.loginUrl) || '/login');
+                    return;
+                }
+                if (res.status === 403 || (!res.ok && data && data.error)) {
+                    if (rowEl) {
+                        rowEl.style.opacity = '1';
+                        rowEl.style.pointerEvents = '';
+                    }
+                    pageCache.clear();
+                    showActionToast((data && data.error) || 'Access denied', true);
+                    return;
+                }
                 if (res.ok && data && data.success) {
                     pageCache.clear();
                     if (rowEl) {
@@ -642,6 +721,20 @@
                     credentials: 'same-origin'
                 });
                 const data = await res.json().catch(() => null);
+                if (res.status === 401) {
+                    pageCache.clear();
+                    window.location.assign((data && data.loginUrl) || '/login');
+                    return;
+                }
+                if (res.status === 403 || (!res.ok && data && data.error)) {
+                    if (rowEl) {
+                        rowEl.style.opacity = '1';
+                        rowEl.style.pointerEvents = '';
+                    }
+                    pageCache.clear();
+                    showActionToast((data && data.error) || 'Access denied', true);
+                    return;
+                }
                 if (res.ok && data && data.success) {
                     pageCache.clear();
                     if (rowEl && (isPermanentDelete || isDeletedFilter)) {
