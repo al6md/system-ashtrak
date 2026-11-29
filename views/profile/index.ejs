@@ -876,11 +876,11 @@
                                         </select>
                                     </div>
 
-                                    <!-- Font Size Quick Adjuster -->
+                                    <!-- Font / QR Size Quick Adjuster -->
                                     <div class="quick-nudge-group">
-                                        <button type="button" class="nudge-btn" onclick="nudgeSize(-1)" title="تصغير الخط 1px">-A</button>
+                                        <button type="button" id="quickSizeDecBtn" class="nudge-btn" onclick="nudgeSize(-1)" title="تصغير الخط 1px">-A</button>
                                         <span id="quickSizeDisplay" style="font-size: 0.78rem; font-weight: 700; color: #4338ca; min-width: 38px; text-align: center;">28px</span>
-                                        <button type="button" class="nudge-btn" onclick="nudgeSize(1)" title="تكبير الخط 1px">+A</button>
+                                        <button type="button" id="quickSizeIncBtn" class="nudge-btn" onclick="nudgeSize(1)" title="تكبير الخط 1px">+A</button>
                                     </div>
 
                                     <!-- Position Quick Adjuster (Arrow Nudges) -->
@@ -3779,11 +3779,30 @@
             }
         }
 
+        const PROFILE_QR_MIN = 180;
+        const PROFILE_QR_MAX = 280;
+        const PROFILE_QR_STEP = 2;
+        const qrCenterAnchors = {};
+
         function updateQuickToolbarDisplay() {
             const side = currentActiveSide;
             const settings = getActiveSettings();
-            const val = settings[side][currentQuickKey] || 24;
+            const isQr = currentQuickKey === 'qr_size';
+            const rawVal = Number(settings[side][currentQuickKey]);
+            const val = Number.isFinite(rawVal) && rawVal > 0 ? rawVal : (isQr ? 238 : 24);
             document.getElementById('quickSizeDisplay').innerText = val + 'px';
+
+            const decBtn = document.getElementById('quickSizeDecBtn');
+            const incBtn = document.getElementById('quickSizeIncBtn');
+            if (decBtn) {
+                decBtn.innerText = isQr ? '-' : '-A';
+                decBtn.title = isQr ? 'تصغير 2px' : 'تصغير الخط 1px';
+            }
+            if (incBtn) {
+                incBtn.innerText = isQr ? '+' : '+A';
+                incBtn.title = isQr ? 'تكبير 2px' : 'تكبير الخط 1px';
+            }
+
             let fields;
             if (activeTemplateType === 'trader') {
                 fields = currentActiveSide === 'front' ? TRADER_FRONT_FIELDS : TRADER_BACK_FIELDS;
@@ -3803,8 +3822,12 @@
         function nudgeSize(delta) {
             const side = currentActiveSide;
             const settings = getActiveSettings();
-            const currentVal = settings[side][currentQuickKey] || 24;
-            const newVal = Math.max(12, Math.min(60, currentVal + delta));
+            const isQr = currentQuickKey === 'qr_size';
+            const rawCur = Number(settings[side][currentQuickKey]);
+            const currentVal = Number.isFinite(rawCur) && rawCur > 0 ? rawCur : (isQr ? 238 : 24);
+            const newVal = isQr
+                ? Math.max(PROFILE_QR_MIN, Math.min(PROFILE_QR_MAX, currentVal + delta * PROFILE_QR_STEP))
+                : Math.max(12, Math.min(60, currentVal + delta));
             updateSetting(side, currentQuickKey, newVal);
             updateQuickToolbarDisplay();
         }
@@ -3834,19 +3857,56 @@
             else if (e.key === 'ArrowRight') { e.preventDefault(); nudgePos('x', 2); }
         });
 
-        function updateSetting(side, key, value) {
-            const num = parseInt(value) || 0;
-            const settings = getActiveSettings();
-            settings[side][key] = num;
-
-            // Sync input in UI if exists
-            const idPrefix = getActiveIdPrefix();
+        function syncSettingDom(idPrefix, side, key, num) {
             const input = document.getElementById(`${idPrefix}${side}_${key}`);
             if (input && input.value != num) input.value = num;
-
-            // Sync label if exists
             const labelEl = document.getElementById(`val_${idPrefix}${side}_${key}`);
             if (labelEl) labelEl.innerText = num + (key.includes('size') ? 'px' : '');
+        }
+
+        function updateSetting(side, key, value) {
+            const parsed = parseInt(value, 10);
+            const num = Number.isFinite(parsed) ? parsed : 0;
+            const settings = getActiveSettings();
+            const idPrefix = getActiveIdPrefix();
+
+            if (side === 'back' && (key === 'qr_x' || key === 'qr_y')) {
+                settings[side][key] = num;
+                delete qrCenterAnchors[activeTemplateType];
+                syncSettingDom(idPrefix, side, key, num);
+                renderCurrentPreview();
+                return;
+            }
+
+            if (side === 'back' && key === 'qr_size') {
+                const curSize = Number(settings[side].qr_size) || 238;
+                const curX = Number.isFinite(Number(settings[side].qr_x)) ? Number(settings[side].qr_x) : 753;
+                const curY = Number.isFinite(Number(settings[side].qr_y)) ? Number(settings[side].qr_y) : 216;
+                if (!qrCenterAnchors[activeTemplateType]) {
+                    qrCenterAnchors[activeTemplateType] = { cx: curX + curSize / 2, cy: curY + curSize / 2 };
+                }
+                const anchor = qrCenterAnchors[activeTemplateType];
+                const clampedSize = Math.max(PROFILE_QR_MIN, Math.min(PROFILE_QR_MAX, num));
+                const nextX = Math.round(anchor.cx - clampedSize / 2);
+                const nextY = Math.round(anchor.cy - clampedSize / 2);
+
+                settings[side].qr_size = clampedSize;
+                settings[side].qr_x = nextX;
+                settings[side].qr_y = nextY;
+
+                syncSettingDom(idPrefix, side, 'qr_size', clampedSize);
+                syncSettingDom(idPrefix, side, 'qr_x', nextX);
+                syncSettingDom(idPrefix, side, 'qr_y', nextY);
+
+                if (currentQuickKey === 'qr_size') {
+                    document.getElementById('quickSizeDisplay').innerText = clampedSize + 'px';
+                }
+                renderCurrentPreview();
+                return;
+            }
+
+            settings[side][key] = num;
+            syncSettingDom(idPrefix, side, key, num);
 
             // Sync quick display if matches active quick key
             if (key === currentQuickKey) {
@@ -3918,6 +3978,7 @@
                 const res = await fetch(endpoint, { method: 'POST' });
                 const json = await res.json();
                 if (json.success) {
+                    delete qrCenterAnchors[activeTemplateType];
                     if (activeTemplateType === 'trader') {
                         traderSettings = json.settings;
                     } else if (activeTemplateType === 'company') {

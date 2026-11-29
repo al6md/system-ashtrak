@@ -12,10 +12,15 @@ let activeCardTypography = null;
 let currentModalSide = 'front';
 let currentModalQrUrl = null;
 let activeModalFieldKey = 'name';
+let qrAnchorCenter = null;
 let redrawRafId = null;
 let modalRequestToken = 0;
 let modalReadyForPrint = false;
 let pendingPrintTimer = null;
+
+const QR_SIZE_MIN = 180;
+const QR_SIZE_MAX = 280;
+const QR_SIZE_STEP = 2;
 
 // Persistent in-memory caches (zero re-download / re-decode across opens & slider drags)
 const IMAGE_PROMISE_CACHE = new Map();
@@ -797,6 +802,21 @@ function selectModalField(key) {
     populateModalFieldPills();
 }
 
+function isQrFieldDef(fDef) {
+    return Boolean(fDef && fDef.sizeKey === 'qr_size');
+}
+
+function getActiveFieldDefaultMetrics(fDef, side) {
+    const fb = getFallbackTypography(currentTrader);
+    const sideDefaults = (fb && fb[side]) ? fb[side] : {};
+    const isQr = isQrFieldDef(fDef);
+    return {
+        size: Number(sideDefaults[fDef.sizeKey]) || (isQr ? 238 : 24),
+        x: Number(sideDefaults[fDef.xKey] ?? 0),
+        y: Number(sideDefaults[fDef.yKey] ?? 0)
+    };
+}
+
 function syncActiveFieldInputs() {
     if (!canEditModalTypography() || !activeCardTypography) return;
     const fDef = getActiveFieldDef();
@@ -805,10 +825,18 @@ function syncActiveFieldInputs() {
     const s = activeCardTypography[side];
     if (!s) return;
 
-    const sizeVal = s[fDef.sizeKey] || 24;
-    const xVal = s[fDef.xKey] || 0;
-    const yVal = s[fDef.yKey] || 0;
+    const isQr = isQrFieldDef(fDef);
+    const defaults = getActiveFieldDefaultMetrics(fDef, side);
+    const rawSize = Number(s[fDef.sizeKey]);
+    const sizeVal = Number.isFinite(rawSize) && rawSize > 0 ? rawSize : defaults.size;
+    const rawX = Number(s[fDef.xKey]);
+    const xVal = Number.isFinite(rawX) ? rawX : defaults.x;
+    const rawY = Number(s[fDef.yKey]);
+    const yVal = Number.isFinite(rawY) ? rawY : defaults.y;
 
+    const sizeLabel = document.getElementById('mActiveSizeLabel');
+    const decBtn = document.getElementById('mSizeDecBtn');
+    const incBtn = document.getElementById('mSizeIncBtn');
     const sizeBadge = document.getElementById('mActiveSizeBadge');
     const sizeSlider = document.getElementById('mActiveSizeSlider');
     const xValEl = document.getElementById('mActiveXVal');
@@ -816,8 +844,27 @@ function syncActiveFieldInputs() {
     const inputX = document.getElementById('mDirectInputX');
     const inputY = document.getElementById('mDirectInputY');
 
+    if (sizeLabel) {
+        sizeLabel.innerText = isQr ? 'حجم الـ QR (QR Size):' : 'حجم الخط (Font Size):';
+    }
+    if (decBtn) {
+        decBtn.innerText = isQr ? '-' : '-A';
+        decBtn.title = isQr ? 'تصغير 2px' : 'تصغير 1px';
+    }
+    if (incBtn) {
+        incBtn.innerText = isQr ? '+' : '+A';
+        incBtn.title = isQr ? 'تكبير 2px' : 'تكبير 1px';
+    }
+
+    if (sizeSlider) {
+        sizeSlider.min = isQr ? String(QR_SIZE_MIN) : '16';
+        sizeSlider.max = isQr ? String(QR_SIZE_MAX) : '55';
+        sizeSlider.value = String(sizeVal);
+    }
+    if (isQr && !qrAnchorCenter) {
+        qrAnchorCenter = { cx: xVal + sizeVal / 2, cy: yVal + sizeVal / 2 };
+    }
     if (sizeBadge) sizeBadge.innerText = sizeVal + 'px';
-    if (sizeSlider) sizeSlider.value = sizeVal;
     if (xValEl) xValEl.innerText = xVal;
     if (yValEl) yValEl.innerText = yVal;
     if (inputX) inputX.value = xVal;
@@ -871,13 +918,46 @@ function redrawModalCanvas() {
     });
 }
 
+/**
+ * Resize the QR code symmetrically around its preserved center anchor so X/Y stay centered.
+ */
+function applyModalQrSizeCentered(side, fDef, targetSize) {
+    const s = activeCardTypography[side];
+    const defaults = getActiveFieldDefaultMetrics(fDef, side);
+    const curSize = Number(s[fDef.sizeKey]) || defaults.size;
+    const curX = Number.isFinite(Number(s[fDef.xKey])) ? Number(s[fDef.xKey]) : defaults.x;
+    const curY = Number.isFinite(Number(s[fDef.yKey])) ? Number(s[fDef.yKey]) : defaults.y;
+
+    if (!qrAnchorCenter) {
+        qrAnchorCenter = { cx: curX + curSize / 2, cy: curY + curSize / 2 };
+    }
+
+    const nextSize = Math.max(QR_SIZE_MIN, Math.min(QR_SIZE_MAX, targetSize));
+    const nextX = Math.round(qrAnchorCenter.cx - nextSize / 2);
+    const nextY = Math.round(qrAnchorCenter.cy - nextSize / 2);
+
+    s[fDef.sizeKey] = nextSize;
+    s[fDef.xKey] = nextX;
+    s[fDef.yKey] = nextY;
+
+    syncActiveFieldInputs();
+    redrawModalCanvas();
+}
+
 function onModalSliderChange(val) {
     if (!canEditModalTypography() || !activeCardTypography) return;
     const fDef = getActiveFieldDef();
     if (!fDef) return;
     const side = currentModalSide;
     if (!activeCardTypography[side]) return;
-    const num = parseInt(val, 10) || 24;
+    const defaults = getActiveFieldDefaultMetrics(fDef, side);
+    const parsed = parseInt(val, 10);
+    const num = Number.isFinite(parsed) ? parsed : defaults.size;
+
+    if (isQrFieldDef(fDef)) {
+        applyModalQrSizeCentered(side, fDef, num);
+        return;
+    }
 
     activeCardTypography[side][fDef.sizeKey] = num;
     const sizeBadge = document.getElementById('mActiveSizeBadge');
@@ -892,9 +972,15 @@ function modalNudgeSize(delta) {
     if (!fDef) return;
     const side = currentModalSide;
     if (!activeCardTypography[side]) return;
-    const cur = activeCardTypography[side][fDef.sizeKey] || 24;
-    const nextVal = Math.max(12, Math.min(60, cur + delta));
+    const defaults = getActiveFieldDefaultMetrics(fDef, side);
+    const cur = Number(activeCardTypography[side][fDef.sizeKey]) || defaults.size;
 
+    if (isQrFieldDef(fDef)) {
+        applyModalQrSizeCentered(side, fDef, cur + delta * QR_SIZE_STEP);
+        return;
+    }
+
+    const nextVal = Math.max(12, Math.min(60, cur + delta));
     activeCardTypography[side][fDef.sizeKey] = nextVal;
     const sizeBadge = document.getElementById('mActiveSizeBadge');
     const sizeSlider = document.getElementById('mActiveSizeSlider');
@@ -911,10 +997,13 @@ function modalNudgePos(axis, delta) {
     const side = currentModalSide;
     if (!activeCardTypography[side]) return;
     const key = axis === 'x' ? fDef.xKey : fDef.yKey;
-    const cur = activeCardTypography[side][key] || 0;
+    const cur = Number(activeCardTypography[side][key] ?? 0);
     const nextVal = cur + delta;
 
     activeCardTypography[side][key] = nextVal;
+    if (isQrFieldDef(fDef)) {
+        qrAnchorCenter = null;
+    }
 
     if (axis === 'x') {
         const xValEl = document.getElementById('mActiveXVal');
@@ -941,6 +1030,9 @@ function onModalDirectInputChange(axis, val) {
     const num = parseInt(val, 10) || 0;
 
     activeCardTypography[side][key] = num;
+    if (isQrFieldDef(fDef)) {
+        qrAnchorCenter = null;
+    }
     if (axis === 'x') {
         const xValEl = document.getElementById('mActiveXVal');
         if (xValEl) xValEl.innerText = num;
@@ -1009,6 +1101,7 @@ async function resetTraderCustomTypography() {
         }
         const fallback = getFallbackTypography(currentTrader);
         currentTrader.custom_typography = null;
+        qrAnchorCenter = null;
         activeCardTypography = JSON.parse(JSON.stringify(globalTypography || fallback));
         populateModalFieldPills();
         redrawModalCanvas();
@@ -1047,6 +1140,7 @@ async function openPrintModal(traderId, uuid, options = {}) {
 
     // Open modal shell immediately (< 5ms) so UI feels instant!
     modalReadyForPrint = false;
+    qrAnchorCenter = null;
     companyTypographyByRole = null;
     syncCompanyRolePreviewNote(false);
     if (titleEl) {
@@ -1174,6 +1268,7 @@ function closePrintModal() {
     currentTrader = null;
     companyTypographyByRole = null;
     activeCardTypography = null;
+    qrAnchorCenter = null;
 }
 
 function switchCardSide(side) {

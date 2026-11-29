@@ -77,16 +77,16 @@
                             <div id="modalFieldPills" style="display: flex; flex-wrap: wrap; gap: 0.35rem;"></div>
                         </div>
 
-                        <!-- 1. Font Size Control Box -->
+                        <!-- 1. Font / QR Size Control Box -->
                         <div style="background: #f9fafb; padding: 0.65rem 0.8rem; border-radius: 0.5rem; border: 1px solid #e5e7eb; margin-bottom: 0.65rem;">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
-                                <span style="font-size: 0.78rem; font-weight: 700; color: #374151;">حجم الخط (Font Size):</span>
+                                <span id="mActiveSizeLabel" style="font-size: 0.78rem; font-weight: 700; color: #374151;">حجم الخط (Font Size):</span>
                                 <span id="mActiveSizeBadge" style="font-size: 0.75rem; font-weight: 700; color: #1f2937; background: #ffffff; padding: 0.1rem 0.5rem; border-radius: 0.25rem; border: 1px solid #d1d5db; direction: ltr;">28px</span>
                             </div>
                             <div style="display: flex; align-items: center; gap: 0.5rem;" dir="ltr">
-                                <button type="button" class="nudge-btn" onclick="modalNudgeSize(-1)" title="تصغير 1px">-A</button>
+                                <button type="button" id="mSizeDecBtn" class="nudge-btn" onclick="modalNudgeSize(-1)" title="تصغير 1px">-A</button>
                                 <input type="range" id="mActiveSizeSlider" min="16" max="55" value="28" style="flex: 1; height: 6px; cursor: pointer;" oninput="onModalSliderChange(this.value)">
-                                <button type="button" class="nudge-btn" onclick="modalNudgeSize(1)" title="تكبير 1px">+A</button>
+                                <button type="button" id="mSizeIncBtn" class="nudge-btn" onclick="modalNudgeSize(1)" title="تكبير 1px">+A</button>
                             </div>
                         </div>
 
