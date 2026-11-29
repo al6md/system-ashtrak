@@ -506,6 +506,41 @@ async function applyPendingDataPatches() {
   return anyDbChanges;
 }
 
+const BROKER_STAMP_CLEANUP_PATCH = '20261129_clear_broker_stamp_no';
+
+/** Clears historical broker stamp_no values once so FTS and DB match the removed field. */
+async function applyBrokerStampNoCleanup() {
+  const tableCheck = await sqliteClient.execute(
+    "SELECT name FROM sqlite_master WHERE type='table' AND name='traders'"
+  );
+  if (tableCheck.rows.length === 0) return false;
+
+  await sqliteClient.execute(
+    'CREATE TABLE IF NOT EXISTS applied_patches (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)'
+  );
+
+  const alreadyApplied = await sqliteClient.execute({
+    sql: 'SELECT 1 FROM applied_patches WHERE name = ? LIMIT 1',
+    args: [BROKER_STAMP_CLEANUP_PATCH],
+  });
+  if (alreadyApplied.rows.length > 0) return false;
+
+  const upd = await sqliteClient.execute(
+    "UPDATE traders SET stamp_no = NULL WHERE member_type = 'broker' AND stamp_no IS NOT NULL"
+  );
+
+  await sqliteClient.execute({
+    sql: 'INSERT OR IGNORE INTO applied_patches (name, applied_at) VALUES (?, ?)',
+    args: [BROKER_STAMP_CLEANUP_PATCH, new Date().toISOString()],
+  });
+
+  if (upd.rowsAffected > 0) {
+    console.log(`[DataPatch] Cleared stamp_no on ${upd.rowsAffected} broker record(s)`);
+    return true;
+  }
+  return false;
+}
+
 export function initDb() {
   if (initPromise) return initPromise;
 
@@ -552,6 +587,12 @@ export function initDb() {
       patchedDb = await applyPendingDataPatches();
     } catch (err) {
       console.error('[DataPatch] Startup patch runner failed:', err);
+    }
+    try {
+      const clearedBrokerStamps = await applyBrokerStampNoCleanup();
+      patchedDb = patchedDb || clearedBrokerStamps;
+    } catch (err) {
+      console.error('[DataPatch] Broker stamp_no cleanup failed:', err);
     }
 
     try {

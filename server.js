@@ -662,14 +662,14 @@ function buildTradersFilter(q) {
 function buildBrokersFilter(q) {
   const {
     search, name, english_name, commercial_name, card_no,
-    stamp_no, renewal_no, activity, phone_number,
+    renewal_no, activity, phone_number,
     card_class, gender, affiliation_date_from, affiliation_date_to, status
   } = q;
 
   const isAdvancedSearch = Boolean(
     (name && name.trim()) || (english_name && english_name.trim()) ||
     (commercial_name && commercial_name.trim()) || (card_no && card_no.trim()) ||
-    (stamp_no && stamp_no.trim()) || (renewal_no && renewal_no.trim()) ||
+    (renewal_no && renewal_no.trim()) ||
     (activity && activity.trim()) || (phone_number && phone_number.trim()) ||
     (card_class && card_class !== '') || (gender && gender.trim() !== '') ||
     affiliation_date_from || affiliation_date_to || (status && status !== 'active')
@@ -682,15 +682,14 @@ function buildBrokersFilter(q) {
     where,
     params,
     search,
-    ['name', 'english_name', 'commercial_name', 'activity', 'card_no', 'stamp_no', 'phone_number'],
-    '(name LIKE ? OR english_name LIKE ? OR commercial_name LIKE ? OR activity LIKE ? OR card_no LIKE ? OR stamp_no LIKE ? OR phone_number LIKE ?)',
-    7
+    ['name', 'english_name', 'commercial_name', 'activity', 'card_no', 'phone_number'],
+    '(name LIKE ? OR english_name LIKE ? OR commercial_name LIKE ? OR activity LIKE ? OR card_no LIKE ? OR phone_number LIKE ?)',
+    6
   );
   if (name && name.trim()) { where.push('name LIKE ?'); params.push(`%${name.trim()}%`); }
   if (english_name && english_name.trim()) { where.push('english_name LIKE ?'); params.push(`%${english_name.trim()}%`); }
   if (commercial_name && commercial_name.trim()) { where.push('commercial_name LIKE ?'); params.push(`%${commercial_name.trim()}%`); }
   if (card_no && card_no.trim()) { where.push('card_no = ?'); params.push(card_no.trim()); }
-  if (stamp_no && stamp_no.trim()) { where.push('stamp_no = ?'); params.push(stamp_no.trim()); }
   if (renewal_no && renewal_no.trim()) { where.push('renewal_no = ?'); params.push(renewal_no.trim()); }
   if (activity && activity.trim()) { where.push('activity LIKE ?'); params.push(`%${activity.trim()}%`); }
   if (phone_number && phone_number.trim()) { where.push('phone_number LIKE ?'); params.push(`%${phone_number.trim()}%`); }
@@ -912,6 +911,7 @@ function buildNormalizedMemberFields(body = {}, resolvedType = 'trader', existin
     body[key] !== undefined && body[key] !== null ? String(body[key]).trim() : String(fallback ?? '');
 
   const isCompany = resolvedType === 'company';
+  const isBroker = resolvedType === 'broker';
   const resolvedGender = normalizeGender(body.gender !== undefined ? body.gender : existing.gender);
   const resolvedCompanyRole = isCompany
     ? normalizeCompanyRole(body.company_role !== undefined ? body.company_role : existing.company_role)
@@ -944,10 +944,14 @@ function buildNormalizedMemberFields(body = {}, resolvedType = 'trader', existin
     ? (englishCeoName || englishCompanyName || '')
     : pick('english_name', existing.english_name ?? '');
 
+  const defaultCardClass = isBroker ? '1' : '4';
   const cardClassRaw =
     body.card_class !== undefined && body.card_class !== null && String(body.card_class).trim() !== ''
       ? String(body.card_class).trim()
-      : String(existing.card_class ?? '4');
+      : String(existing.card_class ?? defaultCardClass).trim();
+  const normalizedCardClass = isBroker
+    ? (cardClassRaw === '1' || cardClassRaw === '2' ? cardClassRaw : '1')
+    : (cardClassRaw || '4');
 
   return {
     name,
@@ -956,9 +960,9 @@ function buildNormalizedMemberFields(body = {}, resolvedType = 'trader', existin
     activity: pick('activity', existing.activity ?? ''),
     english_activity: pick('english_activity', existing.english_activity ?? ''),
     card_no: pick('card_no', existing.card_no ?? ''),
-    stamp_no: pick('stamp_no', existing.stamp_no ?? ''),
+    stamp_no: isBroker ? null : pick('stamp_no', existing.stamp_no ?? ''),
     renewal_no: pick('renewal_no', existing.renewal_no ?? ''),
-    card_class: cardClassRaw || '4',
+    card_class: normalizedCardClass,
     gender: resolvedGender,
     commercial_name_no: pick('commercial_name_no', existing.commercial_name_no ?? ''),
     speciality: pick('speciality', existing.speciality ?? ''),
@@ -1480,7 +1484,7 @@ app.get('/brokers/export/csv', async (req, res) => {
     for (const r of rows) {
       const line = [
         r.name || '', r.english_name || '', r.commercial_name || '', r.activity || '', r.english_activity || '',
-        r.card_no || '', r.stamp_no || '', r.renewal_no || '', r.card_class || '', normalizeGender(r.gender), r.commercial_name_no || '',
+        r.card_no || '', r.renewal_no || '', r.card_class || '', normalizeGender(r.gender), r.commercial_name_no || '',
         r.phone_number || '', r.address || '', r.affiliation_date || '', r.expire_date || '', r.created_by || 'Site Admin',
         r.created_at || '', r.updated_at || '', r.deleted_at || ''
       ].map((val) => `"${String(val).replace(/"/g, '""')}"`).join(',');
@@ -1843,7 +1847,6 @@ app.get('/profile', async (req, res) => {
         english_activity: 'Real Estates BROKER',
         card_class: '1',
         card_no: '1337',
-        stamp_no: '1337',
         renewal_no: '773',
         affiliation_date: '2026-11-05',
         expire_date: '2027-11-04',

@@ -72,12 +72,6 @@
                                    class="block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm"
                                    required>
 
-                            <% if (isBroker) { %>
-                            <label for="stamp_no" class="block text-sm font-medium text-gray-700 mt-2"><%= t('field.stamp_no') %></label>
-                            <input name="stamp_no" id="stamp_no" type="number" placeholder="<%= t('field.stamp_no') %>"
-                                   class="block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm">
-                            <% } %>
-
                             <label for="renewal_no" class="block text-sm font-medium text-gray-700 mt-2"><%= t('field.renewal_no') %></label>
                             <input name="renewal_no" id="renewal_no" type="number" placeholder="<%= t('field.renewal_no') %>"
                                    class="block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm">
@@ -108,11 +102,16 @@
 
                     <label for="card_class" class="block text-sm font-medium text-gray-700 mt-3"><%= t('filter.card_class') %></label>
                     <select name="card_class" id="card_class" class="block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm">
+                        <% if (isBroker) { %>
+                        <option value="1" selected><%= t('class.1') %></option>
+                        <option value="2"><%= t('class.2') %></option>
+                        <% } else { %>
                         <option value="0"><%= t('class.0') %></option>
                         <option value="1"><%= t('class.1') %></option>
                         <option value="2"><%= t('class.2') %></option>
                         <option value="3"><%= t('class.3') %></option>
                         <option value="4" selected><%= t('class.4') %></option>
+                        <% } %>
                     </select>
 
                     <label for="gender" class="block text-sm font-medium text-gray-700 mt-3"><%= t('filter.gender') %></label>

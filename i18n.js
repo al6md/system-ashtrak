@@ -121,7 +121,6 @@ export const TRANSLATIONS = {
     'field.person_pic': 'صورة الشخص',
     'field.card_no': 'رقم الهوية',
     'field.renewal_no': 'رقم التجديد',
-    'field.stamp_no': 'رقم الختم',
     'field.address': 'العنوان',
     'field.phone_number': 'رقم الهاتف',
     'field.activity': 'النشاط',
@@ -253,7 +252,6 @@ export const TRANSLATIONS = {
     'field.person_pic': 'Person Image',
     'field.card_no': 'Card No',
     'field.renewal_no': 'Renewal No',
-    'field.stamp_no': 'Stamp No',
     'field.address': 'Address',
     'field.phone_number': 'Phone Number',
     'field.activity': 'Activity',
@@ -356,13 +354,13 @@ const CSV_HEADERS = {
   broker: {
     ar: [
       'اسم الدلال', 'اسم الدلال بالانكليزية', 'الاسم التجاري', 'النشاط', 'النشاط باللغة الانجليزية',
-      'رقم الهوية', 'رقم الختم', 'رقم التجديد', 'صنف الهوية', 'الجنس', 'رقم الاسم التجاري',
+      'رقم الهوية', 'رقم التجديد', 'صنف الهوية', 'الجنس', 'رقم الاسم التجاري',
       'رقم الهاتف', 'العنوان', 'تاريخ الانتماء', 'تاريخ الانتهاء', 'أنشئ بواسطة',
       'تاريخ الإنشاء', 'تاريخ التحديث', 'تاريخ الشطب',
     ],
     en: [
       'Name', 'English Name', 'Commercial Name', 'Activity', 'English Activity',
-      'Card No', 'Stamp No', 'Renewal No', 'Card Class', 'Gender', 'Commercial Name No',
+      'Card No', 'Renewal No', 'Card Class', 'Gender', 'Commercial Name No',
       'Phone Number', 'Address', 'Affiliation Date', 'Expire Date', 'Created By',
       'Created At', 'Updated At', 'Deleted At',
     ],

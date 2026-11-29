@@ -85,13 +85,6 @@
                                    class="block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm"
                                    value="<%= trader.card_no ?? '' %>" required>
 
-                            <% if (isBroker || trader.stamp_no) { %>
-                            <label for="stamp_no" class="block text-sm font-medium text-gray-700 mt-2"><%= t('field.stamp_no') %></label>
-                            <input name="stamp_no" id="stamp_no" type="number" placeholder="<%= t('field.stamp_no') %>"
-                                   class="block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm"
-                                   value="<%= trader.stamp_no ?? '' %>">
-                            <% } %>
-
                             <label for="renewal_no" class="block text-sm font-medium text-gray-700 mt-2"><%= t('field.renewal_no') %></label>
                             <input name="renewal_no" id="renewal_no" type="number" placeholder="<%= t('field.renewal_no') %>"
                                    class="block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm"
@@ -124,11 +117,17 @@
 
                     <label for="card_class" class="block text-sm font-medium text-gray-700 mt-3"><%= t('filter.card_class') %></label>
                     <select name="card_class" id="card_class" class="block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm">
+                        <% if (isBroker) { %>
+                        <% const brokerCardClass = String(trader.card_class || '').trim(); %>
+                        <option value="1" <%= brokerCardClass !== '2' ? 'selected' : '' %>><%= t('class.1') %></option>
+                        <option value="2" <%= brokerCardClass === '2' ? 'selected' : '' %>><%= t('class.2') %></option>
+                        <% } else { %>
                         <option value="0" <%= trader.card_class === '0' || String(trader.card_class).includes('ممتاز') ? 'selected' : '' %>><%= t('class.0') %></option>
                         <option value="1" <%= trader.card_class === '1' ? 'selected' : '' %>><%= t('class.1') %></option>
                         <option value="2" <%= trader.card_class === '2' ? 'selected' : '' %>><%= t('class.2') %></option>
                         <option value="3" <%= trader.card_class === '3' ? 'selected' : '' %>><%= t('class.3') %></option>
                         <option value="4" <%= trader.card_class === '4' ? 'selected' : '' %>><%= t('class.4') %></option>
+                        <% } %>
                     </select>
 
                     <label for="gender" class="block text-sm font-medium text-gray-700 mt-3"><%= t('filter.gender') %></label>

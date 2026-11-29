@@ -62,10 +62,6 @@
                                     <input id="card_no" name="card_no" value="<%= query.card_no || '' %>" class="mt-1 block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm">
                                 </div>
                                 <div>
-                                    <label class="block text-sm font-medium text-gray-700" for="stamp_no"><%= t('field.stamp_no') %></label>
-                                    <input id="stamp_no" name="stamp_no" value="<%= query.stamp_no || '' %>" class="mt-1 block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm">
-                                </div>
-                                <div>
                                     <label class="block text-sm font-medium text-gray-700" for="renewal_no"><%= t('field.renewal_no') %></label>
                                     <input id="renewal_no" name="renewal_no" value="<%= query.renewal_no || '' %>" class="mt-1 block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm">
                                 </div>
@@ -81,11 +77,8 @@
                                     <label class="block text-sm font-medium text-gray-700" for="card_class"><%= t('filter.card_class') %></label>
                                     <select id="card_class" name="card_class" class="mt-1 block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm">
                                         <option value=""><%= t('filter.any') %></option>
-                                        <option value="0" <%= query.card_class === '0' ? 'selected' : '' %>><%= t('class.0') %></option>
                                         <option value="1" <%= query.card_class === '1' ? 'selected' : '' %>><%= t('class.1') %></option>
                                         <option value="2" <%= query.card_class === '2' ? 'selected' : '' %>><%= t('class.2') %></option>
-                                        <option value="3" <%= query.card_class === '3' ? 'selected' : '' %>><%= t('class.3') %></option>
-                                        <option value="4" <%= query.card_class === '4' ? 'selected' : '' %>><%= t('class.4') %></option>
                                     </select>
                                 </div>
                                 <div>

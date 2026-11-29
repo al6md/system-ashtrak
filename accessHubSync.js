@@ -105,7 +105,7 @@ export function mapRow(r) {
     RenewalNo: r.renewal_no || null, AffiliationDate: r.affiliation_date || null, ExpirationDate: r.expire_date || null,
     IDNo: r.card_no || null, CommercialNo: r.commercial_name_no || null,
   };
-  if (type === 'trader') record.Mobile = r.phone_number || null; else record.StampNo = r.stamp_no || null;
+  if (type === 'trader') record.Mobile = r.phone_number || null;
   return { type, table: type === 'broker' ? 'الدلالين' : 'التجار', record };
 }
 
