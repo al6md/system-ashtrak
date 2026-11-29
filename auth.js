@@ -4,8 +4,8 @@ import { promisify } from 'node:util';
 const scryptAsync = promisify(crypto.scrypt);
 
 export const SESSION_COOKIE_NAME = 'cardval_session';
-export const DEFAULT_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
-export const REMEMBER_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const PERMANENT_SESSION_MAX_AGE_SEC = 400 * 24 * 60 * 60;
+export const PERMANENT_SESSION_EXPIRES_AT = '9999-12-31 23:59:59';
 
 const RATE_LIMIT_MAX_ENTRIES = 500;
 const RATE_LIMIT_MAX_FAILURES = 10;
@@ -195,16 +195,14 @@ export function getUserPermissions(user) {
 }
 
 /**
- * Create and persist a new session for a user, cleaning up expired sessions.
+ * Create and persist a new permanent session for a user.
  */
-export async function createSession(db, userId, { remember = false } = {}) {
+export async function createSession(db, userId, _opts = {}) {
   const token = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashSessionToken(token);
-  const ttlMs = remember ? REMEMBER_SESSION_TTL_MS : DEFAULT_SESSION_TTL_MS;
-  const now = new Date();
-  const createdAt = formatUtcTimestamp(now);
-  const expiresAt = formatUtcTimestamp(new Date(now.getTime() + ttlMs));
-  const maxAgeSec = Math.floor(ttlMs / 1000);
+  const createdAt = formatUtcTimestamp();
+  const expiresAt = PERMANENT_SESSION_EXPIRES_AT;
+  const maxAgeSec = PERMANENT_SESSION_MAX_AGE_SEC;
 
   await db.run(
     'INSERT INTO user_sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)',
@@ -213,10 +211,6 @@ export async function createSession(db, userId, { remember = false } = {}) {
     expiresAt,
     createdAt
   );
-
-  try {
-    await db.run('DELETE FROM user_sessions WHERE expires_at <= ?', createdAt);
-  } catch (_) {}
 
   return { token, tokenHash, maxAgeSec, expiresAt };
 }
@@ -227,15 +221,13 @@ export async function createSession(db, userId, { remember = false } = {}) {
 export async function getSessionUser(db, token) {
   if (!token) return null;
   const tokenHash = hashSessionToken(token);
-  const nowStr = formatUtcTimestamp();
   const row = await db.get(
     `SELECT u.*, s.token_hash AS _session_token_hash
      FROM user_sessions s
      INNER JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = ? AND s.expires_at > ? AND u.is_active = 1
+     WHERE s.token_hash = ? AND u.is_active = 1
      LIMIT 1`,
-    tokenHash,
-    nowStr
+    tokenHash
   );
   if (!row) return null;
   return {
@@ -269,8 +261,7 @@ export async function deleteAllUserSessions(db, userId, exceptTokenHash = null) 
 }
 
 /**
- * Ensure auth tables and indexes exist, seed default admin if users table is empty,
- * and remove expired sessions on startup.
+ * Ensure auth tables and indexes exist, and seed default admin if users table is empty.
  */
 export async function ensureAuthTablesAndDefaultAdmin(sqliteClient) {
   await sqliteClient.execute(`
@@ -336,11 +327,6 @@ export async function ensureAuthTablesAndDefaultAdmin(sqliteClient) {
       }
     }
   }
-
-  await sqliteClient.execute({
-    sql: 'DELETE FROM user_sessions WHERE expires_at <= ?',
-    args: [formatUtcTimestamp()],
-  });
 }
 
 function normalizeRateLimitIp(ip) {
@@ -460,6 +446,19 @@ export function createAuthMiddlewares({
         req.sessionTokenHash = sessionData.tokenHash;
         res.locals.currentUser = sessionData.user;
         res.locals.permissions = getUserPermissions(sessionData.user);
+        if (
+          req.method === 'GET' &&
+          !isPublicPath(req) &&
+          !String(req.path || '').startsWith('/api/')
+        ) {
+          res.append(
+            'Set-Cookie',
+            buildSessionCookieHeader(token, {
+              maxAgeSec: PERMANENT_SESSION_MAX_AGE_SEC,
+              secure: isSecureRequest(req),
+            })
+          );
+        }
       } else {
         res.append('Set-Cookie', buildClearSessionCookieHeader({ secure: isSecureRequest(req) }));
       }

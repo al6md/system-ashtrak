@@ -63,6 +63,7 @@ const APP_ASSET_REV = (() => {
     path.join(__dirname, 'views', 'partials', 'row_actions.ejs'),
     path.join(__dirname, 'views', 'partials', 'deleted_edit_banner.ejs'),
     path.join(__dirname, 'views', 'cards', 'print.ejs'),
+    path.join(__dirname, 'views', 'auth', 'login.ejs'),
   ];
   for (const p of assetPaths) {
     try {
@@ -975,8 +976,7 @@ app.post('/login', async (req, res) => {
     }
 
     clearLoginFailures(req.ip);
-    const remember = req.body?.remember === '1' || req.body?.remember === 'on';
-    const session = await createSession(db, row.id, { remember });
+    const session = await createSession(db, row.id);
     res.append(
       'Set-Cookie',
       buildSessionCookieHeader(session.token, {
