@@ -1,4 +1,5 @@
-﻿<% const canEditGlobalTypo = Boolean(typeof permissions !== 'undefined' && permissions && permissions.canEditGlobalTypography); %>
+﻿<% const isAdminUser = Boolean(typeof permissions !== 'undefined' && permissions && permissions.isAdmin); %>
+<% const canEditGlobalTypo = Boolean(typeof permissions !== 'undefined' && permissions && permissions.canEditGlobalTypography); %>
 <!DOCTYPE html>
 <html lang="<%= lang %>">
 <head>
@@ -732,16 +733,16 @@
             <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
 
                 <!-- Quick Jump Navigation Pills -->
+                <% if (isAdminUser) { %>
                 <nav class="profile-jump-bar" dir="<%= isAr ? 'rtl' : 'ltr' %>" aria-label="Profile sections">
                     <a href="#account-section" class="profile-jump-pill"><%= t('profile.jump_account') %></a>
                     <a href="#password-section" class="profile-jump-pill"><%= t('profile.password_heading') %></a>
-                    <% if (typeof permissions !== 'undefined' && permissions && permissions.isAdmin) { %>
                     <a href="#users-section" class="profile-jump-pill"><%= t('profile.jump_users') %></a>
-                    <% } %>
                     <% if (canEditGlobalTypo) { %>
                     <a href="#studio-section" class="profile-jump-pill"><%= t('profile.jump_studio') %></a>
                     <% } %>
                 </nav>
+                <% } %>
 
                 <!-- Status & Error Alert Banners -->
                 <% if (typeof profileSuccessMsg !== 'undefined' && profileSuccessMsg) { %>
@@ -2458,6 +2459,7 @@
                 </div>
                 <% } %>
 
+                <% if (isAdminUser) { %>
                 <!-- Account Information Form -->
                 <div id="account-section" class="profile-section-card" dir="<%= isAr ? 'rtl' : 'ltr' %>">
                     <div class="profile-section-header">
@@ -2511,6 +2513,7 @@
                         </div>
                     </form>
                 </div>
+                <% } %>
 
                 <% if (typeof permissions !== 'undefined' && permissions && permissions.isAdmin) { %>
                 <!-- Admin-Only Users & Permissions Management -->
@@ -2636,6 +2639,9 @@
                                                         </svg>
                                                     </button>
                                                 </div>
+                                                <% if (!u.plain_password) { %>
+                                                <div style="font-size: 0.72rem; color: #b45309; line-height: 1.35;"><%= t('users.password_hint_unrecorded') %></div>
+                                                <% } %>
                                             </div>
                                         </td>
                                         <td>

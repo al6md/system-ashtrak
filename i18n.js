@@ -267,7 +267,7 @@ export const TRANSLATIONS = {
     'users.err_password_required': 'كلمة المرور مطلوبة.',
     'users.no_extra_perms': 'بدون صلاحيات إضافية للمشطوبين',
     'users.password_col': 'كلمة المرور',
-    'users.password_hint_unrecorded': 'غير محفوظة للعرض — اكتب كلمة جديدة للحفظ',
+    'users.password_hint_unrecorded': 'كلمة قديمة قبل التحديث — أدخل كلمة جديدة واضغط حفظ لإظهارها',
     'users.toggle_password_visibility': 'إظهار / إخفاء كلمة المرور',
 
     'modal.default_title': 'طباعة الهوية',
@@ -484,7 +484,7 @@ export const TRANSLATIONS = {
     'users.err_password_required': 'Password is required.',
     'users.no_extra_perms': 'No extra deleted-section permissions',
     'users.password_col': 'Password',
-    'users.password_hint_unrecorded': 'Not stored for display — type new password to save',
+    'users.password_hint_unrecorded': 'Set before reveal update — enter & save a password to reveal',
     'users.toggle_password_visibility': 'Show / Hide Password',
 
     'modal.default_title': 'Print Trader ID Card',

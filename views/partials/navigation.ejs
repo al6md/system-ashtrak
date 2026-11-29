@@ -1,4 +1,5 @@
 <% const langReturnUrl = encodeURIComponent(typeof currentUrl !== 'undefined' ? currentUrl : (typeof currentPath !== 'undefined' ? currentPath : '/traders')); %>
+<% const canOpenProfile = Boolean(typeof permissions !== 'undefined' && permissions && (permissions.isAdmin || permissions.canEditGlobalTypography)); %>
 <nav x-data="{ open: false }" class="bg-white border-b border-gray-100">
     <!-- Primary Navigation Menu -->
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -66,7 +67,9 @@
                          style="display: none;"
                          @click="open = false">
                         <div class="rounded-md ring-1 ring-black ring-opacity-5 py-1 bg-white">
+                            <% if (canOpenProfile) { %>
                             <a class="block w-full px-4 py-2 text-left text-sm leading-5 text-gray-700 hover:bg-gray-100 focus:outline-none transition duration-150 ease-in-out" href="/profile"><%= t('nav.profile') %></a>
+                            <% } %>
                             <a class="block w-full px-4 py-2 text-left text-sm leading-5 text-gray-700 hover:bg-gray-100 focus:outline-none transition duration-150 ease-in-out" href="/dashboard"><%= t('nav.dashboard') %></a>
                             <div style="border-top: 1px solid #f3f4f6; margin: 0.25rem 0;"></div>
                             <form method="POST" action="/logout" data-no-pjax onsubmit="window.cardvalClearNavCache && window.cardvalClearNavCache()" style="margin: 0;">
@@ -104,9 +107,11 @@
             <a data-nav-link="/companies" data-nav-variant="mobile" class="block w-full pl-3 pr-4 py-2 border-l-4 <%= (typeof currentPath !== 'undefined' && currentPath === '/companies') ? 'border-indigo-400 text-indigo-700 bg-indigo-50' : 'border-transparent text-gray-600 hover:text-gray-800 hover:bg-gray-50 hover:border-gray-300' %> text-left text-base font-medium transition duration-150 ease-in-out" href="/companies">
                 <%= t('nav.companies') %>
             </a>
+            <% if (canOpenProfile) { %>
             <a class="block w-full pl-3 pr-4 py-2 border-l-4 <%= (typeof currentPath !== 'undefined' && currentPath === '/profile') ? 'border-indigo-400 text-indigo-700 bg-indigo-50' : 'border-transparent text-gray-600 hover:text-gray-800 hover:bg-gray-50 hover:border-gray-300' %> text-left text-base font-medium transition duration-150 ease-in-out" href="/profile">
                 <%= t('nav.profile') %>
             </a>
+            <% } %>
             <form method="POST" action="/logout" data-no-pjax onsubmit="window.cardvalClearNavCache && window.cardvalClearNavCache()" style="margin: 0;">
                 <button type="submit" class="block w-full pl-3 pr-4 py-2 border-l-4 border-transparent hover:bg-gray-50 hover:border-gray-300 text-left text-base font-medium transition duration-150 ease-in-out" style="color: #dc2626; font-weight: 600; background: transparent; border-top: none; border-right: none; border-bottom: none; cursor: pointer;">
                     <%= t('nav.logout') %>

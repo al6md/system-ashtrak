@@ -1906,7 +1906,12 @@ let profileSamplesCache = null; // { sampleTrader, sampleCompany, sampleBroker, 
 
 app.get('/profile', async (req, res) => {
   try {
+    const isAdmin = Boolean(res.locals.permissions?.isAdmin);
     const canEditGlobalTypography = Boolean(res.locals.permissions?.canEditGlobalTypography);
+    if (!isAdmin && !canEditGlobalTypography) {
+      return res.redirect('/traders');
+    }
+
     let settings = null;
     let companySettings = null;
     let companyBmSettings = null;
@@ -2024,7 +2029,6 @@ app.get('/profile', async (req, res) => {
     }
 
     const t = res.locals.t || createTranslator(req.lang || 'ar');
-    const isAdmin = Boolean(res.locals.permissions?.isAdmin);
     let usersList = [];
     let activeAdminCount = 0;
 
@@ -2177,11 +2181,11 @@ async function handleUpdateOwnProfile(req, res) {
   }
 }
 
-app.patch('/profile', handleUpdateOwnProfile);
-app.post('/profile', handleUpdateOwnProfile);
+app.patch('/profile', requireAdmin, handleUpdateOwnProfile);
+app.post('/profile', requireAdmin, handleUpdateOwnProfile);
 
 // Update Own Password
-app.post('/profile/password', async (req, res) => {
+app.post('/profile/password', requireAdmin, async (req, res) => {
   try {
     const currentPassword = String(req.body?.current_password || '');
     const newPassword = String(req.body?.new_password || '');
