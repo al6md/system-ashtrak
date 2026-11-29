@@ -2846,7 +2846,7 @@ app.get('/traders/validate/:uuid', async (req, res) => {
 <body class="antialiased bg-gray-100 py-10">
 <div class="max-w-2xl mx-auto px-4">
     <div class="flex justify-center">
-        <img style="max-width: 100px" src="/images/chamber-logo.png" alt="Chamber Logo">
+        <img style="max-width: 100px" src="/images/chamber-logo.png?v=2" alt="Chamber Logo">
     </div>
 
     <div class="flex justify-center mt-6 text-center">
