@@ -37,6 +37,9 @@
                 <div class="text-center">
                     <!-- Quick Search Form -->
                     <form id="search" method="get" action="/companies">
+                        <% if (query.status === 'deleted' || query.status === 'all') { %>
+                            <input type="hidden" name="status" value="<%= query.status %>">
+                        <% } %>
                         <input type="search" class="block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm" placeholder="<%= t('companies.search_placeholder') %>" name="search" value="<%= query.search || '' %>">
                     </form>
 

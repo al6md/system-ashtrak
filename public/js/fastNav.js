@@ -11,6 +11,13 @@
     const pageCache = new Map();
     const inflightFetches = new Map();
     const prefetchedHeadUrls = new Set();
+    let cacheGeneration = 0;
+
+    function invalidateClientNavCache() {
+        cacheGeneration++;
+        pageCache.clear();
+        inflightFetches.clear();
+    }
 
     let activePrefetches = 0;
     let activeNavController = null;
@@ -170,7 +177,7 @@
     }
 
     window.cardvalClearNavCache = () => {
-        pageCache.clear();
+        invalidateClientNavCache();
     };
 
     function getCachedPage(key) {
@@ -294,6 +301,7 @@
 
     function fetchPjaxHtml(urlObj, signal) {
         const key = getCacheKey(urlObj);
+        const reqGen = cacheGeneration;
         const promise = (async () => {
             const res = await fetch(urlObj.href, {
                 method: 'GET',
@@ -311,14 +319,14 @@
             const remoteRev = res.headers.get('x-cardval-asset-rev') || '';
 
             if (isAssetRevStale(remoteRev)) {
-                pageCache.clear();
+                invalidateClientNavCache();
                 const err = new Error('Asset revision updated');
                 err.fallbackUrl = finalUrlObj.href;
                 throw err;
             }
 
             if (res.status === 401 || finalUrlObj.pathname === '/login' || finalUrlObj.pathname.startsWith('/login/')) {
-                pageCache.clear();
+                invalidateClientNavCache();
                 const err = new Error('Authentication required');
                 err.fallbackUrl = finalUrlObj.href;
                 throw err;
@@ -331,10 +339,12 @@
             }
 
             const html = await res.text();
-            const finalKey = getCacheKey(finalUrlObj);
-            setCachedPage(finalKey, html, finalUrlObj.href);
-            if (key !== finalKey) {
-                setCachedPage(key, html, finalUrlObj.href);
+            if (reqGen === cacheGeneration) {
+                const finalKey = getCacheKey(finalUrlObj);
+                setCachedPage(finalKey, html, finalUrlObj.href);
+                if (key !== finalKey) {
+                    setCachedPage(key, html, finalUrlObj.href);
+                }
             }
             return html;
         })();
@@ -522,7 +532,7 @@
             const nextContainer = nextDoc.getElementById('pjax-container');
             const currentContainer = document.getElementById('pjax-container');
             if (!nextContainer || !currentContainer || isAssetRevStale(nextModalRev)) {
-                pageCache.clear();
+                invalidateClientNavCache();
                 window.location.assign(finalUrlObj.href);
                 return;
             }
@@ -663,7 +673,7 @@
                 });
                 const data = await res.json().catch(() => null);
                 if (res.status === 401) {
-                    pageCache.clear();
+                    invalidateClientNavCache();
                     window.location.assign((data && data.loginUrl) || '/login');
                     return;
                 }
@@ -672,12 +682,12 @@
                         rowEl.style.opacity = '1';
                         rowEl.style.pointerEvents = '';
                     }
-                    pageCache.clear();
+                    invalidateClientNavCache();
                     showActionToast((data && data.error) || 'Access denied', true);
                     return;
                 }
                 if (res.ok && data && data.success) {
-                    pageCache.clear();
+                    invalidateClientNavCache();
                     if (rowEl) {
                         rowEl.style.opacity = '0';
                         rowEl.style.transform = 'translateX(12px)';
@@ -693,7 +703,7 @@
                 rowEl.style.opacity = '1';
                 rowEl.style.pointerEvents = '';
             }
-            pageCache.clear();
+            invalidateClientNavCache();
             form.submit();
             return;
         }
@@ -722,7 +732,7 @@
                 });
                 const data = await res.json().catch(() => null);
                 if (res.status === 401) {
-                    pageCache.clear();
+                    invalidateClientNavCache();
                     window.location.assign((data && data.loginUrl) || '/login');
                     return;
                 }
@@ -731,12 +741,12 @@
                         rowEl.style.opacity = '1';
                         rowEl.style.pointerEvents = '';
                     }
-                    pageCache.clear();
+                    invalidateClientNavCache();
                     showActionToast((data && data.error) || 'Access denied', true);
                     return;
                 }
                 if (res.ok && data && data.success) {
-                    pageCache.clear();
+                    invalidateClientNavCache();
                     if (rowEl && (isPermanentDelete || isDeletedFilter)) {
                         rowEl.style.opacity = '0';
                         rowEl.style.transform = 'translateX(12px)';
@@ -754,7 +764,7 @@
                 rowEl.style.opacity = '1';
                 rowEl.style.pointerEvents = '';
             }
-            pageCache.clear();
+            invalidateClientNavCache();
             form.submit();
             return;
         }
@@ -798,7 +808,7 @@
                 }
 
                 // Invalidate client PJAX list cache so returning to list shows fresh data immediately
-                pageCache.clear();
+                invalidateClientNavCache();
 
                 // Update photo preview, remove button state, and reset file input so repeat saves behave cleanly
                 const fileInput = form.querySelector('input[type="file"][name="person_pic"]');
@@ -880,7 +890,7 @@
 
         // 2. Non-GET Mutations: clear nav cache and allow normal submission
         if (formMethod !== 'get' || (overrideMethod && overrideMethod !== 'get')) {
-            pageCache.clear();
+            invalidateClientNavCache();
             return;
         }
 
@@ -993,7 +1003,7 @@
                 return;
             }
 
-            pageCache.clear();
+            invalidateClientNavCache();
             if (fileInput) fileInput.value = '';
             if (preview) {
                 preview.dataset.savedPhoto = '';

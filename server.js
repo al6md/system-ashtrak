@@ -577,10 +577,17 @@ function buildListQueryStrings(rawQuery = {}) {
   };
 }
 
-async function runCachedPaginatedQuery(selectCols, whereSql, params, limit, offset) {
+async function runCachedPaginatedQuery(
+  selectCols,
+  whereSql,
+  params,
+  limit,
+  offset,
+  orderBySql = 'created_at DESC, id DESC'
+) {
   const now = Date.now();
   const whereKey = `${whereSql}::${JSON.stringify(params)}`;
-  const pageKey = `${whereKey}::${limit}::${offset}`;
+  const pageKey = `${whereKey}::${orderBySql}::${limit}::${offset}`;
 
   const cachedPage = listCache.get(pageKey);
   if (cachedPage && cachedPage.expiresAt > now) {
@@ -594,14 +601,14 @@ async function runCachedPaginatedQuery(selectCols, whereSql, params, limit, offs
   if (cachedCount && cachedCount.expiresAt > now) {
     totalCount = cachedCount.count;
     rows = await db
-      .prepare(`SELECT ${selectCols} FROM traders WHERE ${whereSql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
+      .prepare(`SELECT ${selectCols} FROM traders WHERE ${whereSql} ORDER BY ${orderBySql} LIMIT ? OFFSET ?`)
       .all(...params, limit, offset);
   } else {
     const [countRes, rowsRes] = await db.batch(
       [
         { sql: `SELECT COUNT(*) as count FROM traders WHERE ${whereSql}`, args: params },
         {
-          sql: `SELECT ${selectCols} FROM traders WHERE ${whereSql} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+          sql: `SELECT ${selectCols} FROM traders WHERE ${whereSql} ORDER BY ${orderBySql} LIMIT ? OFFSET ?`,
           args: [...params, limit, offset],
         },
       ],
@@ -683,7 +690,8 @@ function buildTradersFilter(q) {
     where.push("(deleted_at IS NULL OR deleted_at = '')");
   }
 
-  return { whereSql: where.join(' AND '), params, isAdvancedSearch };
+  const orderBySql = status === 'deleted' ? 'deleted_at DESC, id DESC' : 'created_at DESC, id DESC';
+  return { whereSql: where.join(' AND '), params, isAdvancedSearch, orderBySql };
 }
 
 function buildBrokersFilter(q) {
@@ -731,7 +739,8 @@ function buildBrokersFilter(q) {
     where.push("(deleted_at IS NULL OR deleted_at = '')");
   }
 
-  return { whereSql: where.join(' AND '), params, isAdvancedSearch };
+  const orderBySql = status === 'deleted' ? 'deleted_at DESC, id DESC' : 'created_at DESC, id DESC';
+  return { whereSql: where.join(' AND '), params, isAdvancedSearch, orderBySql };
 }
 
 function buildCompaniesFilter(q) {
@@ -828,7 +837,8 @@ function buildCompaniesFilter(q) {
     where.push("(deleted_at IS NULL OR deleted_at = '')");
   }
 
-  return { whereSql: where.join(' AND '), params, isAdvancedSearch };
+  const orderBySql = status === 'deleted' ? 'deleted_at DESC, id DESC' : 'created_at DESC, id DESC';
+  return { whereSql: where.join(' AND '), params, isAdvancedSearch, orderBySql };
 }
 
 async function getDashboardStats() {
@@ -1038,8 +1048,15 @@ app.get('/traders', async (req, res) => {
     const limit = 15;
     const offset = (page - 1) * limit;
 
-    const { whereSql, params, isAdvancedSearch } = buildTradersFilter(req.query);
-    const { totalCount, rows: traders } = await runCachedPaginatedQuery(LIST_SELECT_COLS, whereSql, params, limit, offset);
+    const { whereSql, params, isAdvancedSearch, orderBySql } = buildTradersFilter(req.query);
+    const { totalCount, rows: traders } = await runCachedPaginatedQuery(
+      LIST_SELECT_COLS,
+      whereSql,
+      params,
+      limit,
+      offset,
+      orderBySql
+    );
     const totalPages = Math.ceil(totalCount / limit);
 
     const { queryString: qs, exportQueryString } = buildListQueryStrings(req.query);
@@ -1290,23 +1307,30 @@ app.get('/traders/:uuid/edit', async (req, res) => {
 // Shared Delete Execution (Fast DB soft-delete + Instant Cache Invalidation + Background Share Sync + AJAX support)
 async function executeSoftDelete(req, res) {
   const trader = await findTraderByIdentifier(req.params.uuid, false);
-  const now = new Date().toISOString().replace('T', ' ').substring(0, 19);
-  const { clause, param } = buildKeyWhereClause(trader?.uuid || req.params.uuid);
+  if (!trader) {
+    if (wantsJsonRequest(req)) {
+      return res.status(404).json({ success: false, error: 'Record not found' });
+    }
+    return res.status(404).send('Record not found');
+  }
 
-  await db.prepare(`UPDATE traders SET deleted_at = ? WHERE ${clause}`).run(now, param);
+  const now = new Date().toISOString().replace('T', ' ').substring(0, 19);
+  const { clause, param } = buildKeyWhereClause(trader.uuid || req.params.uuid);
+
+  await db.prepare(`UPDATE traders SET deleted_at = ?, updated_at = ? WHERE ${clause}`).run(now, now, param);
   invalidateTradersCache();
 
-  await accessSyncDelete(db, trader?.uuid || req.params.uuid, trader);
+  await accessSyncDelete(db, trader.uuid || req.params.uuid, trader);
 
   if (wantsJsonRequest(req)) {
     return res.json({
       success: true,
-      uuid: trader?.uuid || req.params.uuid,
-      member_type: trader?.member_type || 'trader',
+      uuid: trader.uuid || req.params.uuid,
+      member_type: trader.member_type || 'trader',
     });
   }
 
-  return res.redirect(memberBasePath(trader?.member_type));
+  return res.redirect(memberBasePath(trader.member_type));
 }
 
 // Shared Restore Execution (Clears deleted_at + Cache Invalidation + Share Sync + AJAX support)
@@ -1571,8 +1595,8 @@ app.get('/traders/export/csv', async (req, res) => {
     const headers = getCsvHeaders('trader', req.lang);
     res.write(headers.map((h) => `"${h}"`).join(',') + '\n');
 
-    const { whereSql, params } = buildTradersFilter(req.query);
-    const rows = await db.prepare(`SELECT * FROM traders WHERE ${whereSql} ORDER BY created_at DESC, id DESC`).all(...params);
+    const { whereSql, params, orderBySql } = buildTradersFilter(req.query);
+    const rows = await db.prepare(`SELECT * FROM traders WHERE ${whereSql} ORDER BY ${orderBySql}`).all(...params);
 
     for (const r of rows) {
       const line = [
@@ -1597,8 +1621,15 @@ app.get('/brokers', async (req, res) => {
     const limit = 15;
     const offset = (page - 1) * limit;
 
-    const { whereSql, params, isAdvancedSearch } = buildBrokersFilter(req.query);
-    const { totalCount, rows: brokers } = await runCachedPaginatedQuery(LIST_SELECT_COLS, whereSql, params, limit, offset);
+    const { whereSql, params, isAdvancedSearch, orderBySql } = buildBrokersFilter(req.query);
+    const { totalCount, rows: brokers } = await runCachedPaginatedQuery(
+      LIST_SELECT_COLS,
+      whereSql,
+      params,
+      limit,
+      offset,
+      orderBySql
+    );
     const totalPages = Math.ceil(totalCount / limit);
 
     const { queryString: qs, exportQueryString } = buildListQueryStrings(req.query);
@@ -1634,8 +1665,8 @@ app.get('/brokers/export/csv', async (req, res) => {
     const headers = getCsvHeaders('broker', req.lang);
     res.write(headers.map((h) => `"${h}"`).join(',') + '\n');
 
-    const { whereSql, params } = buildBrokersFilter(req.query);
-    const rows = await db.prepare(`SELECT * FROM traders WHERE ${whereSql} ORDER BY created_at DESC, id DESC`).all(...params);
+    const { whereSql, params, orderBySql } = buildBrokersFilter(req.query);
+    const rows = await db.prepare(`SELECT * FROM traders WHERE ${whereSql} ORDER BY ${orderBySql}`).all(...params);
 
     for (const r of rows) {
       const line = [
@@ -1667,8 +1698,15 @@ app.get('/companies', async (req, res) => {
     const limit = 15;
     const offset = (page - 1) * limit;
 
-    const { whereSql, params, isAdvancedSearch } = buildCompaniesFilter(req.query);
-    const { totalCount, rows: companies } = await runCachedPaginatedQuery(LIST_SELECT_COLS, whereSql, params, limit, offset);
+    const { whereSql, params, isAdvancedSearch, orderBySql } = buildCompaniesFilter(req.query);
+    const { totalCount, rows: companies } = await runCachedPaginatedQuery(
+      LIST_SELECT_COLS,
+      whereSql,
+      params,
+      limit,
+      offset,
+      orderBySql
+    );
     const totalPages = Math.ceil(totalCount / limit);
 
     const { queryString: qs, exportQueryString } = buildListQueryStrings(req.query);
@@ -1702,8 +1740,8 @@ app.get('/companies/export/csv', async (req, res) => {
     const headers = getCsvHeaders('company', req.lang);
     res.write(headers.map((h) => `"${h}"`).join(',') + '\n');
 
-    const { whereSql, params } = buildCompaniesFilter(req.query);
-    const rows = await db.prepare(`SELECT * FROM traders WHERE ${whereSql} ORDER BY created_at DESC, id DESC`).all(...params);
+    const { whereSql, params, orderBySql } = buildCompaniesFilter(req.query);
+    const rows = await db.prepare(`SELECT * FROM traders WHERE ${whereSql} ORDER BY ${orderBySql}`).all(...params);
 
     for (const r of rows) {
       const line = [

@@ -581,6 +581,9 @@ export function initDb() {
       await sqliteClient.execute(
         'CREATE INDEX IF NOT EXISTS idx_traders_type_card ON traders(member_type, card_no)'
       );
+      await sqliteClient.execute(
+        "CREATE INDEX IF NOT EXISTS idx_traders_type_deleted_sort ON traders(member_type, deleted_at DESC, id DESC) WHERE deleted_at IS NOT NULL AND deleted_at != ''"
+      );
     } catch (_) {}
 
     let patchedDb = false;
