@@ -1138,7 +1138,7 @@ function buildNormalizedMemberFields(body = {}, resolvedType = 'trader', existin
     card_class: normalizedCardClass,
     gender: resolvedGender,
     commercial_name_no: pick('commercial_name_no', existing.commercial_name_no ?? ''),
-    speciality: pick('speciality', existing.speciality ?? ''),
+    speciality: isBroker ? null : pick('speciality', existing.speciality ?? ''),
     phone_number: pick('phone_number', existing.phone_number ?? ''),
     address: pick('address', existing.address ?? ''),
     affiliation_date: pick('affiliation_date', existing.affiliation_date ?? ''),

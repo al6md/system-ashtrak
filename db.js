@@ -508,9 +508,10 @@ async function applyPendingDataPatches() {
 }
 
 const BROKER_STAMP_CLEANUP_PATCH = '20261129_clear_broker_stamp_no';
+const BROKER_SPECIALITY_CLEANUP_PATCH = '20261203_clear_broker_speciality';
 
-/** Clears historical broker stamp_no values once so FTS and DB match the removed field. */
-async function applyBrokerStampNoCleanup() {
+/** Clears a removed broker column once so FTS and DB match the removed field. */
+async function clearBrokerColumnOnce(patchName, columnName) {
   const tableCheck = await sqliteClient.execute(
     "SELECT name FROM sqlite_master WHERE type='table' AND name='traders'"
   );
@@ -522,24 +523,34 @@ async function applyBrokerStampNoCleanup() {
 
   const alreadyApplied = await sqliteClient.execute({
     sql: 'SELECT 1 FROM applied_patches WHERE name = ? LIMIT 1',
-    args: [BROKER_STAMP_CLEANUP_PATCH],
+    args: [patchName],
   });
   if (alreadyApplied.rows.length > 0) return false;
 
   const upd = await sqliteClient.execute(
-    "UPDATE traders SET stamp_no = NULL WHERE member_type = 'broker' AND stamp_no IS NOT NULL"
+    `UPDATE traders SET ${columnName} = NULL WHERE member_type = 'broker' AND ${columnName} IS NOT NULL`
   );
 
   await sqliteClient.execute({
     sql: 'INSERT OR IGNORE INTO applied_patches (name, applied_at) VALUES (?, ?)',
-    args: [BROKER_STAMP_CLEANUP_PATCH, new Date().toISOString()],
+    args: [patchName, new Date().toISOString()],
   });
 
   if (upd.rowsAffected > 0) {
-    console.log(`[DataPatch] Cleared stamp_no on ${upd.rowsAffected} broker record(s)`);
+    console.log(`[DataPatch] Cleared ${columnName} on ${upd.rowsAffected} broker record(s)`);
     return true;
   }
   return false;
+}
+
+/** Clears historical broker stamp_no values once so FTS and DB match the removed field. */
+async function applyBrokerStampNoCleanup() {
+  return clearBrokerColumnOnce(BROKER_STAMP_CLEANUP_PATCH, 'stamp_no');
+}
+
+/** Clears historical broker speciality values once so FTS and DB match the removed field. */
+async function applyBrokerSpecialityCleanup() {
+  return clearBrokerColumnOnce(BROKER_SPECIALITY_CLEANUP_PATCH, 'speciality');
 }
 
 export function initDb() {
@@ -597,6 +608,12 @@ export function initDb() {
       patchedDb = patchedDb || clearedBrokerStamps;
     } catch (err) {
       console.error('[DataPatch] Broker stamp_no cleanup failed:', err);
+    }
+    try {
+      const clearedBrokerSpeciality = await applyBrokerSpecialityCleanup();
+      patchedDb = patchedDb || clearedBrokerSpeciality;
+    } catch (err) {
+      console.error('[DataPatch] Broker speciality cleanup failed:', err);
     }
 
     try {

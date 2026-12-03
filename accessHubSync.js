@@ -100,12 +100,15 @@ export function mapRow(r) {
   }
   const record = {
     ArabicName: r.name, EnglishName: r.english_name || null, ArabicCommercialName: r.commercial_name || null,
-    Activity: r.activity || null, SpecificActivity: r.speciality || null, EnglishActivity: r.english_activity || null,
+    Activity: r.activity || null, EnglishActivity: r.english_activity || null,
     Class: cls ? cls + (type === 'broker' ? ' دلالية' : '') : null, Address: r.address || null,
     RenewalNo: r.renewal_no || null, AffiliationDate: r.affiliation_date || null, ExpirationDate: r.expire_date || null,
     IDNo: r.card_no || null, CommercialNo: r.commercial_name_no || null,
   };
-  if (type === 'trader') record.Mobile = r.phone_number || null;
+  if (type === 'trader') {
+    record.SpecificActivity = r.speciality || null;
+    record.Mobile = r.phone_number || null;
+  }
   return { type, table: type === 'broker' ? 'الدلالين' : 'التجار', record };
 }
 

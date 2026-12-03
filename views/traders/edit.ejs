@@ -166,10 +166,12 @@
                            class="block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm"
                            value="<%= trader.commercial_name_no || '' %>">
 
+                    <% if (!isBroker) { %>
                     <label for="speciality" class="block text-sm font-medium text-gray-700 mt-3"><%= t('field.speciality') %></label>
                     <input name="speciality" id="speciality" type="text" placeholder="<%= t('field.speciality') %>"
                            class="block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm"
                            value="<%= trader.speciality || '' %>">
+                    <% } %>
 
                     <div class="grid grid-cols-2 gap-4 mt-3">
                         <div>
