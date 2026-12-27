@@ -577,6 +577,40 @@ function buildListQueryStrings(rawQuery = {}) {
   };
 }
 
+// Format CSV cells safely for Microsoft Excel:
+// - Forces text evaluation (`="value"`) on phone numbers, dates, and timestamps so Excel
+//   never strips leading zeros, converts phones to scientific notation (7.71E+09),
+//   or renders narrow date/timestamp columns as #######.
+// - Also protects any cell matching leading-zero numbers, 11+ digit numbers, date strings,
+//   or leading formula characters (=, +, -, @).
+const EXCEL_AUTO_FORMAT_RE =
+  /^(?:0\d+|\d{11,}|\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?|\d{1,4}\/\d{1,2}\/\d{1,4})$|^[=+\-@]/;
+
+function formatCsvTextCell(val) {
+  const s = String(val ?? '').trim();
+  if (!s) return '""';
+  const clean = s.replace(/\r?\n/g, ' ');
+  if (clean.length > 250) {
+    return `"${clean.replace(/"/g, '""')}"`;
+  }
+  const formula = `="${clean.replace(/"/g, '""')}"`;
+  return `"${formula.replace(/"/g, '""')}"`;
+}
+
+function formatCsvCell(val, { forceText = false } = {}) {
+  const raw = String(val ?? '');
+  const trimmed = raw.trim();
+  if (!trimmed) return '""';
+  if (forceText || EXCEL_AUTO_FORMAT_RE.test(trimmed)) {
+    return formatCsvTextCell(trimmed);
+  }
+  return `"${raw.replace(/"/g, '""')}"`;
+}
+
+function formatCsvRow(cells) {
+  return cells.join(',') + '\r\n';
+}
+
 async function runCachedPaginatedQuery(
   selectCols,
   whereSql,
@@ -1597,19 +1631,34 @@ app.get('/traders/export/csv', async (req, res) => {
     res.write('\uFEFF');
 
     const headers = getCsvHeaders('trader', req.lang);
-    res.write(headers.map((h) => `"${h}"`).join(',') + '\n');
+    res.write(formatCsvRow(headers.map((h) => formatCsvCell(h))));
 
     const { whereSql, params, orderBySql } = buildTradersFilter(req.query);
     const rows = await db.prepare(`SELECT * FROM traders WHERE ${whereSql} ORDER BY ${orderBySql}`).all(...params);
 
     for (const r of rows) {
-      const line = [
-        r.name || '', r.english_name || '', r.commercial_name || '', r.activity || '', r.english_activity || '',
-        r.card_no || '', r.renewal_no || '', r.card_class || '', normalizeGender(r.gender), r.commercial_name_no || '', r.speciality || '',
-        r.phone_number || '', r.address || '', r.affiliation_date || '', r.expire_date || '', r.created_by || 'Site Admin',
-        r.created_at || '', r.updated_at || '', r.deleted_at || ''
-      ].map((val) => `"${String(val).replace(/"/g, '""')}"`).join(',');
-      res.write(line + '\n');
+      const line = formatCsvRow([
+        formatCsvCell(r.name),
+        formatCsvCell(r.english_name),
+        formatCsvCell(r.commercial_name),
+        formatCsvCell(r.activity),
+        formatCsvCell(r.english_activity),
+        formatCsvCell(r.card_no),
+        formatCsvCell(r.renewal_no),
+        formatCsvCell(r.card_class),
+        formatCsvCell(normalizeGender(r.gender)),
+        formatCsvCell(r.commercial_name_no),
+        formatCsvCell(r.speciality),
+        formatCsvCell(r.phone_number, { forceText: true }),
+        formatCsvCell(r.address),
+        formatCsvCell(r.affiliation_date, { forceText: true }),
+        formatCsvCell(r.expire_date, { forceText: true }),
+        formatCsvCell(r.created_by || 'Site Admin'),
+        formatCsvCell(r.created_at, { forceText: true }),
+        formatCsvCell(r.updated_at, { forceText: true }),
+        formatCsvCell(r.deleted_at, { forceText: true }),
+      ]);
+      res.write(line);
     }
 
     res.end();
@@ -1667,19 +1716,33 @@ app.get('/brokers/export/csv', async (req, res) => {
     res.write('\uFEFF');
 
     const headers = getCsvHeaders('broker', req.lang);
-    res.write(headers.map((h) => `"${h}"`).join(',') + '\n');
+    res.write(formatCsvRow(headers.map((h) => formatCsvCell(h))));
 
     const { whereSql, params, orderBySql } = buildBrokersFilter(req.query);
     const rows = await db.prepare(`SELECT * FROM traders WHERE ${whereSql} ORDER BY ${orderBySql}`).all(...params);
 
     for (const r of rows) {
-      const line = [
-        r.name || '', r.english_name || '', r.commercial_name || '', r.activity || '', r.english_activity || '',
-        r.card_no || '', r.renewal_no || '', r.card_class || '', normalizeGender(r.gender), r.commercial_name_no || '',
-        r.phone_number || '', r.address || '', r.affiliation_date || '', r.expire_date || '', r.created_by || 'Site Admin',
-        r.created_at || '', r.updated_at || '', r.deleted_at || ''
-      ].map((val) => `"${String(val).replace(/"/g, '""')}"`).join(',');
-      res.write(line + '\n');
+      const line = formatCsvRow([
+        formatCsvCell(r.name),
+        formatCsvCell(r.english_name),
+        formatCsvCell(r.commercial_name),
+        formatCsvCell(r.activity),
+        formatCsvCell(r.english_activity),
+        formatCsvCell(r.card_no),
+        formatCsvCell(r.renewal_no),
+        formatCsvCell(r.card_class),
+        formatCsvCell(normalizeGender(r.gender)),
+        formatCsvCell(r.commercial_name_no),
+        formatCsvCell(r.phone_number, { forceText: true }),
+        formatCsvCell(r.address),
+        formatCsvCell(r.affiliation_date, { forceText: true }),
+        formatCsvCell(r.expire_date, { forceText: true }),
+        formatCsvCell(r.created_by || 'Site Admin'),
+        formatCsvCell(r.created_at, { forceText: true }),
+        formatCsvCell(r.updated_at, { forceText: true }),
+        formatCsvCell(r.deleted_at, { forceText: true }),
+      ]);
+      res.write(line);
     }
 
     res.end();
@@ -1742,23 +1805,38 @@ app.get('/companies/export/csv', async (req, res) => {
     res.write('\uFEFF');
 
     const headers = getCsvHeaders('company', req.lang);
-    res.write(headers.map((h) => `"${h}"`).join(',') + '\n');
+    res.write(formatCsvRow(headers.map((h) => formatCsvCell(h))));
 
     const { whereSql, params, orderBySql } = buildCompaniesFilter(req.query);
     const rows = await db.prepare(`SELECT * FROM traders WHERE ${whereSql} ORDER BY ${orderBySql}`).all(...params);
 
     for (const r of rows) {
-      const line = [
-        r.company_name || r.commercial_name || '', r.english_company_name || '',
-        r.ceo_name || r.name || '', r.english_ceo_name || r.english_name || '',
-        r.activity || '', r.english_activity || '',
-        r.card_no || '', r.renewal_no || '', r.card_class || '',
-        normalizeGender(r.gender), normalizeCompanyRole(r.company_role), r.commercial_name_no || '',
-        r.incorporation_certificate_no || '', r.incorporation_certificate_symbol || '', r.speciality || '',
-        r.phone_number || '', r.address || '', r.affiliation_date || '', r.expire_date || '', r.created_by || 'Site Admin',
-        r.created_at || '', r.updated_at || '', r.deleted_at || ''
-      ].map((val) => `"${String(val).replace(/"/g, '""')}"`).join(',');
-      res.write(line + '\n');
+      const line = formatCsvRow([
+        formatCsvCell(r.company_name || r.commercial_name),
+        formatCsvCell(r.english_company_name),
+        formatCsvCell(r.ceo_name || r.name),
+        formatCsvCell(r.english_ceo_name || r.english_name),
+        formatCsvCell(r.activity),
+        formatCsvCell(r.english_activity),
+        formatCsvCell(r.card_no),
+        formatCsvCell(r.renewal_no),
+        formatCsvCell(r.card_class),
+        formatCsvCell(normalizeGender(r.gender)),
+        formatCsvCell(normalizeCompanyRole(r.company_role)),
+        formatCsvCell(r.commercial_name_no),
+        formatCsvCell(r.incorporation_certificate_no),
+        formatCsvCell(r.incorporation_certificate_symbol),
+        formatCsvCell(r.speciality),
+        formatCsvCell(r.phone_number, { forceText: true }),
+        formatCsvCell(r.address),
+        formatCsvCell(r.affiliation_date, { forceText: true }),
+        formatCsvCell(r.expire_date, { forceText: true }),
+        formatCsvCell(r.created_by || 'Site Admin'),
+        formatCsvCell(r.created_at, { forceText: true }),
+        formatCsvCell(r.updated_at, { forceText: true }),
+        formatCsvCell(r.deleted_at, { forceText: true }),
+      ]);
+      res.write(line);
     }
 
     res.end();
