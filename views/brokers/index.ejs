@@ -101,6 +101,14 @@
                                     <input id="affiliation_date_to" type="date" name="affiliation_date_to" value="<%= query.affiliation_date_to || '' %>" class="mt-1 block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm">
                                 </div>
                                 <div>
+                                    <label class="block text-sm font-medium text-gray-700" for="expire_date_from"><%= t('filter.expire_from') %></label>
+                                    <input id="expire_date_from" type="date" name="expire_date_from" value="<%= query.expire_date_from || '' %>" class="mt-1 block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700" for="expire_date_to"><%= t('filter.expire_to') %></label>
+                                    <input id="expire_date_to" type="date" name="expire_date_to" value="<%= query.expire_date_to || '' %>" class="mt-1 block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm">
+                                </div>
+                                <div>
                                     <label class="block text-sm font-medium text-gray-700" for="status"><%= t('filter.status') %></label>
                                     <select id="status" name="status" class="mt-1 block w-full border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 rounded-md shadow-sm">
                                         <option value="active" <%= query.status === 'active' || !query.status ? 'selected' : '' %>><%= t('filter.status_active') %></option>

@@ -698,7 +698,8 @@ function buildBrokersFilter(q) {
   const {
     search, name, english_name, commercial_name, card_no,
     renewal_no, activity, phone_number,
-    card_class, gender, affiliation_date_from, affiliation_date_to, status
+    card_class, gender, affiliation_date_from, affiliation_date_to,
+    expire_date_from, expire_date_to, status
   } = q;
 
   const isAdvancedSearch = Boolean(
@@ -707,7 +708,8 @@ function buildBrokersFilter(q) {
     (renewal_no && renewal_no.trim()) ||
     (activity && activity.trim()) || (phone_number && phone_number.trim()) ||
     (card_class && card_class !== '') || (gender && gender.trim() !== '') ||
-    affiliation_date_from || affiliation_date_to || (status && status !== 'active')
+    affiliation_date_from || affiliation_date_to ||
+    expire_date_from || expire_date_to || (status && status !== 'active')
   );
 
   const where = ["member_type = 'broker'"];
@@ -732,6 +734,8 @@ function buildBrokersFilter(q) {
   appendGenderFilter(where, params, gender);
   if (affiliation_date_from) { where.push('affiliation_date >= ?'); params.push(affiliation_date_from); }
   if (affiliation_date_to) { where.push('affiliation_date <= ?'); params.push(affiliation_date_to); }
+  if (expire_date_from) { where.push('expire_date >= ?'); params.push(expire_date_from); }
+  if (expire_date_to) { where.push('expire_date <= ?'); params.push(expire_date_to); }
 
   if (status === 'deleted') {
     where.push("deleted_at IS NOT NULL AND deleted_at != ''");
